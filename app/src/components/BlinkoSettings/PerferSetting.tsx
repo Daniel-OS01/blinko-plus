@@ -1,3 +1,4 @@
+import { animationSpeed, setAnimationSpeed } from '@/lib/animation';
 import { observer } from "mobx-react-lite";
 import { Switch, Input, Tooltip, Textarea } from "@heroui/react";
 import { useTranslation } from "react-i18next";
@@ -90,6 +91,17 @@ export const PerferSetting = observer(() => {
           value: value
         }))
       }} />} />
+
+    <Item
+      leftContent={t('animation-speed')}
+      rightContent={
+        <SelectDropdown
+          value={animationSpeed.value}
+          options={['normal', 'fast', 'off'].map(key => ({ key, label: t('animation-' + key) }))}
+          onChange={setAnimationSpeed}
+        />
+      }
+    />
 
     <Item
       leftContent={t('layout-direction')}

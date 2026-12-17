@@ -365,26 +365,31 @@ export class EditorStore {
 
   // ************************************* reference logic  end ************************************************************************************
 
+  sending = false
+
   async handleSend() {
-    if (!this.canSend) return;
+    if (!this.canSend || this.sending) return;
+    this.sending = true;
     try {
-      let content = this.vditor?.getValue() ?? ''
-      if (this.mode == 'create' && this.currentTagLabel != '') {
+      if (this.mode == 'create' && this.currentTagLabel != '' && !this.vditor?.getValue().trimEnd().endsWith(this.currentTagLabel)) {
         this.vditor?.insertValue(`\n\n${this.currentTagLabel} `)
         this.onChange?.(this.vditor?.getValue() ?? '')
       }
-      await this.onSend?.({
+      const sent = await this.onSend?.({
         content: this.vditor?.getValue() ?? '',
         files: this.files.map(i => ({ ...i, uploadPath: i.uploadPromise.value })),
         noteType: this.noteType,
         references: this.references,
         metadata: this.metadata
       });
+      if (sent === false) return;
       this.clearEditor();
       RootStore.Get(AiStore).isWriting = false;
       eventBus.emit('editor:setFullScreen', false);
     } catch (error) {
       console.error('Failed to send content:', error);
+    } finally {
+      this.sending = false;
     }
   }
 

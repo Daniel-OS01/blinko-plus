@@ -1,3 +1,4 @@
+import { chartMotion } from '@/lib/animation';
 import { Card, CardBody } from "@heroui/react"
 import { observer } from "mobx-react-lite"
 import { useTranslation } from "react-i18next"
@@ -99,7 +100,7 @@ export const TagDistributionChart = observer(({ tagStats }: TagDistributionChart
       ]
     }
 
-    chart.setOption(option)
+    chart.setOption({ ...option, ...chartMotion() })
 
     const handleResize = () => {
       if (chart) {

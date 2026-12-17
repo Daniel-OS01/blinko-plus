@@ -1,3 +1,4 @@
+import { chartMotion } from '@/lib/animation';
 import * as echarts from 'echarts'
 import { useEffect, useRef } from "react"
 import { useMediaQuery } from "usehooks-ts"
@@ -135,7 +136,7 @@ export const HeatMap = ({ data, title, description }: HeatMapProps) => {
       }]
     }
 
-    chart.setOption(option)
+    chart.setOption({ ...option, ...chartMotion() })
     handleResize()
 
     return () => {

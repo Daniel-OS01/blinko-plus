@@ -1,4 +1,8 @@
 {
+  "autosave-pending": "הפתק נשמר במכשיר. הסנכרון ינסה שוב אוטומטית.",
+  "autosave-storage-error": "אין אפשרות לשמור במכשיר. יש להשאיר את העורך פתוח עד לסיום הסנכרון.",
+  "autosave-conflict": "הפתק השתנה במכשיר אחר. הטיוטה שמורה כאן. יש לפתוח את הפתק מחדש ולבדוק אותו לפני השמירה.",
+  "autosave-upload": "ממתינים לסיום העלאת הקבצים.",
   "leave-note-editor": "לצאת מהעריכה? שינויים שלא נשמרו בקבצים המצורפים, בהפניות או בהגדרות הפתק יאבדו.",
   "hello": "שלום",
   "blinko": "Blinko",
@@ -846,5 +850,9 @@
   "text-direction": "כיוון הטקסט",
   "direction-auto": "אוטומטי",
   "direction-rtl": "מימין לשמאל",
-  "direction-ltr": "משמאל לימין"
+  "direction-ltr": "משמאל לימין",
+  "animation-speed": "מהירות האנימציות",
+  "animation-normal": "רגילה",
+  "animation-fast": "מהירה",
+  "animation-off": "ללא אנימציות"
 }

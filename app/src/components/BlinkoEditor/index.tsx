@@ -1,3 +1,4 @@
+import type { Snapshot } from '@/store/noteAutosave'
 import { observer } from "mobx-react-lite"
 import Editor from "../Common/Editor"
 import { RootStore } from "@/store"
@@ -24,6 +25,24 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
   const blinko = RootStore.Get(BlinkoStore)
   // Keep this editor bound to its original target if another dialog changes selection.
   const editNote = useRef(isCreateMode ? null : blinko.curSelectedNote).current
+  const base = useRef(editNote?.content ?? '').current
+  const writer = useRef<ReturnType<typeof blinko.autosaves.open> | null>(null)
+  const getWriter = () => {
+    if (!isCreateMode && !editNote?.id) throw new Error('Note not found')
+    return writer.current ??= blinko.autosaves.open(editNote?.id, base)
+  }
+  const finish = () => {
+    const current = writer.current
+    if (!current) return
+    current.finish()
+    writer.current = null
+    if (isCreateMode && current.saved) {
+      blinko.noteContent = ''
+      blinko.createContentStorage.save({ content: '' })
+      blinko.createAttachmentsStorage.clear()
+    }
+    if (current.saved) blinko.updateTicker++
+  }
   const editorRef = useRef<any>(null)
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -120,6 +139,11 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
   }}>
     <Editor
       canLeave={canLeave}
+      autosave={{
+        stage: (snapshot: Snapshot) => getWriter().stage(snapshot),
+        flush: () => { void writer.current?.flush() },
+        finish,
+      }}
       mode={mode}
       originFiles={store.files}
       originReference={!isCreateMode ? editNote?.references?.map(i => i.toNoteId) : []}
@@ -143,14 +167,27 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
       isSendLoading={blinko.upsertNote.loading.value}
       bottomSlot={
         isCreateMode ? <div className='text-xs text-ignore ml-2'>Drop to upload files</div> :
-          editNote?.createdAt ? <div className='text-xs text-desc'>{dayjs(editNote.createdAt).format("YYYY-MM-DD hh:mm:ss")}</div> : null
+          editNote?.createdAt ? <div className='text-xs text-desc'>{dayjs(editNote.createdAt).format("YYYY-MM-DD hh:mm:ss")}</div> : undefined
       }
-      onSend={async ({ files, references, noteType, metadata }) => {
+      onSend={async ({ content, files, references, noteType, metadata }) => {
+        // Mobile keyboards can still be composing when Send is tapped. The input callback
+        // may lag behind the editor snapshot, so persist that snapshot before saving.
+        const id = editNote?.id
+        if (!isCreateMode && id == null) throw new Error('Note not found')
+        store.noteContent = content
+        const current = getWriter()
+        current.stage({
+          type: noteType, references, content, metadata,
+          attachments: files.map(i => ({ name: i.name, path: i.uploadPath, size: i.size, type: i.type }))
+        }, true)
+        if (!await current.flush()) throw new Error('Note save failed')
+        if (writer.current !== current || store.noteContent !== content) return false
+        current.finish()
+        writer.current = null
         if (isCreateMode) {
-          console.log("createMode", files, references, noteType, metadata)
-          //@ts-ignore
-          await blinko.upsertNote.call({ type: noteType, references, refresh: false, content: blinko.noteContent, attachments: files.map(i => { return { name: i.name, path: i.uploadPath, size: i.size, type: i.type } }), metadata })
           blinko.createAttachmentsStorage.clear()
+          blinko.noteContent = ''
+          blinko.createContentStorage.save({ content: '' })
           blinko.createContentStorage.clear()
           if (blinko.noteTypeDefault == NoteType.NOTE && searchParams.get('path') != 'notes') {
             await navigate('/?path=notes')
@@ -162,20 +199,7 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
           }
           blinko.updateTicker++
         } else {
-          if (!editNote) return;
-          const id = editNote.id
-          const saved = await blinko.upsertNote.call({
-            id,
-            type: noteType,
-            //@ts-ignore
-            content: editNote.content,
-            //@ts-ignore
-            attachments: files.map(i => { return { name: i.name, path: i.uploadPath, size: i.size, type: i.type } }),
-            references,
-            metadata,
-            refresh: true // Ensure list is refreshed after update
-          })
-          if (!saved) throw new Error('Note update failed')
+          blinko.updateTicker++
           blinko.editAttachmentsStorage.removeByFind(item => item.id === id)
           blinko.editContentStorage.removeByFind(item => item.id === id)
         }

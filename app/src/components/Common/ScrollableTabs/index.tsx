@@ -67,7 +67,7 @@ export const ScrollableTabs = ({ items, selectedKey, onSelectionChange, color = 
     const scrollAmount = 200;
     (tabList as HTMLElement).scrollBy({
       left: direction === 'left' ? -scrollAmount : scrollAmount,
-      behavior: 'smooth',
+      behavior: 'auto',
     });
   };
 

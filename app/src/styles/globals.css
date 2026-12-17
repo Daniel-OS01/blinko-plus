@@ -338,3 +338,17 @@ body {
 .group[data-focus-visible="true"] .group-data-\[focus-visible\=true\]\:ring-2 {
   --tw-ring-shadow: 0 !important;
 }
+/* Animation preference includes overlays rendered through portals. */
+html[data-motion='fast'] :is([class*='transition'], [class*='duration-'], [style*='transition'], .blinko-reference) {
+  transition-duration: 90ms !important;
+  transition-delay: 0s !important;
+}
+
+html[data-motion='off'],
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

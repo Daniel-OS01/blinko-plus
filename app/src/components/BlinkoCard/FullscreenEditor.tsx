@@ -16,6 +16,7 @@ import { ReferencesContent } from "./referencesContent";
 import { useTranslation } from "react-i18next";
 import { isPlainClick, type Press } from "./cardClick";
 import { DialogStore } from "@/store/module/Dialog";
+import { useArticleBack } from "./useArticleBack";
 
 const hasPopover = () => RootStore.Get(DialogStore).preventClose ||
   !!document.querySelector('[role="menu"], [role="listbox"], [aria-expanded="true"][aria-haspopup], .PhotoView-Portal [class*="PhotoView__"]');
@@ -45,6 +46,7 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
   };
 
   const handleClose = () => { if (canLeave.current()) close(); };
+  useArticleBack(() => !hasPopover() && canLeave.current(), close);
 
   // Switch to edit mode
   const handleSwitchToEdit = () => {
@@ -58,7 +60,9 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
   const handleSwitchToPreview = () => {
     if (!note || !canLeave.current()) return;
     const draft = blinko.editContentStorage.list?.find(item => item.id === note.id);
-    if (draft) setNote({ ...note, content: draft.content });
+    const current = blinko.curSelectedNote;
+    const content = draft?.content ?? (current?.id === note.id ? current?.content : undefined);
+    if (content != null) setNote({ ...note, content });
     setEditorMode('preview');
   };
   
@@ -230,7 +234,12 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
             </div>
           )}
           
-          {!note ? null : editorMode === 'preview' ? (
+          {!note ? (
+            // Show the card immediately while detail and edit permissions load.
+            <div aria-busy="true" className="flex-1 min-h-0 overflow-y-auto py-4 whitespace-pre-wrap break-words [unicode-bidi:plaintext]">
+              {blinkoItem.content || t('loading')}
+            </div>
+          ) : editorMode === 'preview' ? (
             /* Preview mode - render with MarkdownRender */
             <div
               className="flex-1 overflow-y-auto min-h-0 py-4"
@@ -245,14 +254,15 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
                   if (blinko.curSelectedNote?.id === note.id && blinko.curSelectedNote) {
                     blinko.curSelectedNote.content = newContent;
                   }
-                  const draft = blinko.editContentStorage.list?.find(item => item.id === note.id);
-                  if (draft) {
-                    draft.content = newContent;
-                    blinko.editContentStorage.save();
-                    return;
-                  }
+                  if (!note.id) return;
+                  const writer = blinko.autosaves.open(note.id, note.content ?? '');
+                  writer.stage({
+                    content: newContent, type: note.type,
+                    references: note.references?.map(ref => ref.toNoteId) ?? [],
+                    attachments: [],
+                  });
                   blinkoItem.content = newContent;
-                  blinko.upsertNote.call({ id: blinkoItem.id, content: newContent, refresh: false });
+                  writer.finish();
                 }}
                 largeSpacing={true}
               />

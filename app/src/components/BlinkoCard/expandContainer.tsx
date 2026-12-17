@@ -1,3 +1,4 @@
+import { animationSpeed } from '@/lib/animation';
 import { eventBus } from "@/lib/event";
 import { useIsIOS } from "@/lib/hooks";
 import { motion } from "motion/react";
@@ -101,12 +102,12 @@ export const ExpandableContainer = ({ isExpanded, children, onClose, withoutBoxS
         zIndex: isExpanded ? 50 : 1,
         willChange: isExpanded ? 'transform, width, height' : 'auto',
       }}
-      layout
+      layout={animationSpeed.value !== 'off'}
       animate={{
         width: isExpanded ? "100vw" : "100%",
         height: isExpanded ? "100vh" : "auto",
       }}
-      transition={ANIMATION_CONFIG}
+      transition={animationSpeed.value === 'fast' ? { duration: 0.09 } : ANIMATION_CONFIG}
     >
       {children}
     </motion.div>

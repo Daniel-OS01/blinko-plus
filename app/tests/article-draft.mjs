@@ -12,11 +12,16 @@ const bundle = await build({
     import { FullscreenEditor } from './app/src/components/BlinkoCard/FullscreenEditor';
     window.dialog = new DialogStore();
     window.createLeaveGuard = createLeaveGuard;
+    import { NoteAutosaves } from './app/src/store/noteAutosave';
     const article = { id: 10, content: 'Original' };
     window.store = {
+      autosaves: new NoteAutosaves({
+        account: () => 'test', write: async data => window.saved = data, acknowledged() {}, warn() {},
+      }),
       noteDetail: { call: async () => {
         if (window.offline) throw new Error('Offline');
-        return article;
+        await new Promise(resolve => { window.releaseDetail = resolve; });
+        return { ...article, content: 'Latest version' };
       } },
       editContentStorage: {
         list: [{id: 20, content: 'Other draft'}],
@@ -38,7 +43,7 @@ const bundle = await build({
       '@/store/blinkoStore': 'export class BlinkoStore {}',
       '@/store/root': 'export const RootStore = { Get: () => window.dialog }',
       '@/lib/hooks': 'export const useHistoryBack = () => {}, useIsIOS = () => true',
-      'motion/react': 'export const motion = { div: "div" }',
+      'motion/react': 'export const MotionGlobalConfig = {}; export const motion = { div: "div" }',
       '@/components/Common/Icons': 'export const CancelIcon = () => null',
       '@/lib/event': 'export const eventBus = { on() {}, off() {} }',
       '@/lib/lodash': 'export const _ = { cloneDeep: value => structuredClone(value) }',
@@ -54,7 +59,7 @@ const bundle = await build({
       '@/components/Common/MarkdownRender': 'export const MarkdownRender = ({content}) => <article>{content}</article>',
       '../Common/Editor': `export default ({content, onChange, onSend}) => <>
         <textarea defaultValue={content} onChange={e => onChange(e.target.value)} />
-        <button onClick={() => onSend({files: []})}>Save</button>
+        <button onClick={e => onSend({content: e.currentTarget.previousElementSibling.value, files: []})}>Save</button>
       </>`,
     };
     build.onResolve({filter: /.*/}, ({path}) => Object.hasOwn(mocks, path) ? {path, namespace: 'mock'} : undefined);
@@ -75,6 +80,11 @@ try {
       assert.equal(await page.locator('textarea').count(), 0);
       continue;
     }
+    await page.waitForFunction(() => typeof window.releaseDetail === 'function');
+    assert.equal(await page.locator('[aria-busy="true"]').textContent(), 'Original');
+    assert.equal(await page.locator('textarea').count(), 0);
+    await page.evaluate(() => window.releaseDetail());
+    assert.equal(await page.locator('textarea').inputValue(), 'Latest version');
     const selectReference = () => page.evaluate(() => {
       window.store.curSelectedNote = { id: 20, content: 'Reference' };
     });

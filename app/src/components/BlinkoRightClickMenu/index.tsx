@@ -190,7 +190,7 @@ export const ShowEditBlinkoModel = (size: string = '2xl', mode: 'create' | 'edit
     size: size as any,
     isOpen: true,
     onlyContent: true,
-    isDismissable: mode === 'edit',
+    isDismissable: true,
     beforeClose: () => canLeave.current(),
     showOnlyContentCloseButton: true,
     content: <BlinkoEditor isInDialog canLeave={canLeave} mode={mode} initialData={initialData} key={`editor-key-${mode}`} onSended={() => {

@@ -1,3 +1,4 @@
+import { animationSpeed } from '@/lib/animation';
 import { useState, useLayoutEffect, useEffect, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { ThemeProvider } from 'next-themes';
@@ -295,7 +296,12 @@ function App() {
         }}
       />
       <BrowserRouter>
-        <HeroUIProvider locale={uiLocale}>
+        <HeroUIProvider
+          locale={uiLocale}
+          disableAnimation={animationSpeed.value === 'off'}
+          disableRipple={animationSpeed.value === 'off'}
+          skipFramerMotionAnimations={false}
+        >
           <ThemeProvider attribute="class" enableSystem={false}>
             <AppProvider />
             <CommonLayout>

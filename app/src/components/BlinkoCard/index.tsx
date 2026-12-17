@@ -54,7 +54,7 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
   const [isFullscreenEditorOpen, setIsFullscreenEditorOpen] = useState(false);
 
   // Set isExpand flag to prevent drag when fullscreen editor is open for this note
-  blinkoItem.isExpand = blinko.fullscreenEditorNoteId === blinkoItem.id;
+  blinkoItem.isExpand = isFullscreenEditorOpen;
 
   if (forceBlog) {
     blinkoItem.isBlog = true

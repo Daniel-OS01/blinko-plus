@@ -1,3 +1,5 @@
+import { useAutosave, type Autosave } from './useAutosave';
+import { ToastPlugin } from '@/store/module/Toast/Toast';
 import "vditor/dist/index.css";
 import '@/styles/vditor.css';
 import { BaseStore } from '@/store/baseStore';
@@ -38,6 +40,7 @@ import { ResourceReferenceButton } from "./Toolbar/ResourceReferenceButton";
 
 //https://ld246.com/guide/markdown
 type IProps = {
+  autosave?: Autosave,
   canLeave?: { current: () => boolean },
   mode: 'create' | 'edit' | 'comment',
   content: string,
@@ -54,7 +57,7 @@ type IProps = {
   showTopToolbar?: boolean
 }
 
-const Editor = observer(({ canLeave, content, onChange, onSend, isSendLoading, originFiles, originReference = [], mode, onHeightChange, hiddenToolbar = false, withoutOutline = false, initialData, showTopToolbar = false }: IProps) => {
+const Editor = observer(({ autosave, canLeave, content, onChange, onSend, isSendLoading, originFiles, originReference = [], mode, onHeightChange, hiddenToolbar = false, withoutOutline = false, initialData, showTopToolbar = false }: IProps) => {
   const [override, setOverride] = useState<TextDirection>();
   const direction = override ?? RootStore.Get(BaseStore).textDirection.value;
   const directionRef = useTextDirection(direction);
@@ -175,12 +178,18 @@ const Editor = observer(({ canLeave, content, onChange, onSend, isSendLoading, o
     initalContent = initialData.text
   }
 
-  useEditorInit(store, onChange, onSend, mode, originReference, initalContent);
+  const draft = useAutosave(store, autosave, onChange, initalContent, canLeave,
+    () => RootStore.Get(ToastPlugin).error(t('autosave-upload')));
+  useEditorInit(store, draft.change, async data => {
+    const result = await onSend(data);
+    if (result !== false) draft.reset();
+    return result;
+  }, mode, originReference, initalContent);
   useEditorEvents(store);
   useEditorFiles(store, blinko, originFiles);
 
   useEffect(() => {
-    if (!canLeave || mode !== 'edit') return;
+    if (autosave || !canLeave || mode !== 'edit') return;
     canLeave.current = createLeaveGuard(store, () => blinko.upsertNote.loading.value,
       () => window.confirm(t('leave-note-editor')));
     return () => { canLeave.current = () => true; };
@@ -191,7 +200,7 @@ const Editor = observer(({ canLeave, content, onChange, onSend, isSendLoading, o
   useEffect(() => {
     if (initialData && mode === 'create') {
       if (initialData.text) {
-        onChange?.(initialData.text)
+        draft.sharedText(initialData.text)
       }
       if (initialData.file) {
         store.uploadFiles([initialData.file]);
@@ -261,7 +270,9 @@ const Editor = observer(({ canLeave, content, onChange, onSend, isSendLoading, o
             store.adjustMobileEditorHeight()
           }}>
 
-            <div ref={directionRef} data-text-direction={direction} id={`vditor-${mode}`} className={`vditor ${showTopToolbar ? 'flex-1 overflow-hidden flex flex-col fullscreen-editor' : ''}`} />
+            <div ref={directionRef} onInputCapture={autosave ? e => {
+              if (e.target instanceof HTMLElement && e.target.isContentEditable) draft.input();
+            } : undefined} onCompositionEndCapture={autosave ? draft.input : undefined} data-text-direction={direction} id={`vditor-${mode}`} className={`vditor ${showTopToolbar ? 'flex-1 overflow-hidden flex flex-col fullscreen-editor' : ''}`} />
           {store.files.length > 0 && (
             <div className='w-full my-2 attachment-container'>
               <AttachmentsRender files={store.files} onReorder={handleFileReorder} />

@@ -148,15 +148,38 @@ try {
     document.documentElement.dir = 'rtl';
   });
   await page.addScriptTag({ path: 'node_modules/vditor/dist/index.min.js' });
+  // Android keyboards can leave the final word in composition until focus changes.
+  await page.evaluate(async () => {
+    window.imeEditor = await new Promise(resolve => {
+      const editor = new Vditor('editor', {
+        mode: 'ir', cdn: location.origin, lang: 'en_US', cache: { enable: false },
+        input: value => { window.lastInput = value; },
+        after: () => resolve(editor),
+      });
+    });
+    imeEditor.setValue('ראשונה');
+    const root = document.querySelector('.vditor-ir [contenteditable=true]');
+    root.focus();
+    getSelection().collapse(root.querySelector('p').firstChild, 'ראשונה'.length);
+  });
+  await page.keyboard.press('Enter');
+  const ime = await page.context().newCDPSession(page);
+  await ime.send('Input.imeSetComposition', { text: 'אחרונה', selectionStart: 6, selectionEnd: 6 });
+  const snapshot = await page.evaluate(() => [imeEditor.getValue(), window.lastInput || '']);
+  assert.match(snapshot[0], /ראשונה\s+אחרונה/);
+  assert.ok(!snapshot[1].includes('אחרונה'));
+  await ime.send('Input.insertText', { text: 'אחרונה' });
+  await ime.detach();
+  await page.evaluate(() => imeEditor.destroy());
   for (const mode of ['ir', 'wysiwyg', 'sv']) {
     const result = await page.evaluate(async mode => {
       const editor = await new Promise(resolve => {
         const instance = new Vditor('editor', {
           mode, cdn: location.origin, lang: 'en_US', cache: { enable: false },
+          value: 'שלום Blinko\n\nEnglish שלום\n\n- [ ] משימה\n\n```js\nconst x = 1;\n```',
           after: () => resolve(instance),
         });
       });
-      editor.setValue('שלום Blinko\n\nEnglish שלום\n\n- [ ] משימה\n\n```js\nconst x = 1;\n```');
       const original = editor.getValue();
       const root = document.querySelector('.vditor-' + mode);
       const dirs = [];

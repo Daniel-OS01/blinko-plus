@@ -1,3 +1,4 @@
+import { NoteAutosaves } from './noteAutosave';
 "use client";
 import { useEffect } from 'react';
 import { PageWithLocalRows, PromisePageState, PromiseState } from './standard/PromiseState';
@@ -36,7 +37,7 @@ interface UpsertNoteParams {
   /** Note ID */
   id?: number;
   /** List of attachments */
-  attachments?: Attachment[];
+  attachments?: Pick<Attachment, 'name' | 'path' | 'size' | 'type'>[];
   /** Whether to refresh the list after operation */
   refresh?: boolean;
   /** Whether the note is pinned to top */
@@ -55,7 +56,8 @@ interface UpsertNoteParams {
   metadata?: any;
 }
 
-interface OfflineNote extends Omit<Note, 'id' | 'references'> {
+interface OfflineNote extends Omit<Note, 'id' | 'references' | 'attachments'> {
+  attachments: NonNullable<UpsertNoteParams['attachments']>;
   id: number;
   isOffline: boolean;
   pendingSync: boolean;
@@ -179,6 +181,39 @@ export class BlinkoStore implements Store {
     return new PageWithLocalRows(mergedNotes, notes.length);
   }
 
+  autosaves = new NoteAutosaves({
+    account: () => RootStore.Get(UserStore).id,
+    write: data => api.notes.upsert.mutate(data, { context: { skipBatch: true } }),
+    read: async id => (await api.notes.detail.mutate({ id }))?.content ?? undefined,
+    findCreation: async token => {
+      // A browser may have closed after the server committed but before the response arrived.
+      const recent = await api.notes.list.mutate({ page: 1, size: 100, type: -1, isArchived: null });
+      return recent.find(note => (note.metadata as { blinkoDraftId?: string } | null)?.blinkoDraftId === token)?.id;
+    },
+    acknowledged: (id, data, created, closed) => {
+      if (created) {
+        if (closed) {
+          this.noteContent = '';
+          this.createContentStorage.save({ content: '' });
+          this.createAttachmentsStorage.clear();
+        } else {
+          this.createContentStorage.clear();
+          // Keep the mounted composer intact. A reload should open a fresh note.
+          try { localStorage.removeItem(this.createAttachmentsStorage.key); } catch { /* in-memory composer remains */ }
+        }
+      } else {
+        this.editContentStorage.removeByFind(d => d.id === id && d.content === data.content);
+        this.editAttachmentsStorage.removeByFind(d => d.id === id);
+      }
+      if (closed) this.updateTicker++;
+      for (const list of [this.blinkoList, this.noteList, this.noteOnlyList, this.todoList, this.archivedList]) {
+        const card = list?.value?.find(note => note.id === id);
+        if (card) card.content = data.content;
+      }
+    },
+    warn: key => RootStore.Get(ToastPlugin).error(i18n.t(key))
+  });
+
   upsertNote = new PromiseState({
     eventKey: 'upsertNote',
     function: async (params: UpsertNoteParams) => {
@@ -238,7 +273,6 @@ export class BlinkoStore implements Store {
         updatedAt: inputUpdatedAt ? new Date(inputUpdatedAt) : undefined,
         metadata
       });
-      eventBus.emit('editor:clear')
       showToast && RootStore.Get(ToastPlugin).success(id ? i18n.t("update-successfully") : i18n.t("create-successfully"))
       refresh && this.updateTicker++
       return res
@@ -597,6 +631,14 @@ export class BlinkoStore implements Store {
       if (RootStore.Get(UserStore).id) {
         console.log('firstLoad', RootStore.Get(UserStore).id)
         this.firstLoad()
+        const resume = () => this.autosaves.resume()
+        resume()
+        window.addEventListener('online', resume)
+        window.addEventListener('pageshow', resume)
+        return () => {
+          window.removeEventListener('online', resume)
+          window.removeEventListener('pageshow', resume)
+        }
       }
     }, [RootStore.Get(UserStore).id])
 

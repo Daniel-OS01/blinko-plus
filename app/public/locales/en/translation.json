@@ -1,4 +1,8 @@
 {
+  "autosave-pending": "Saved on this device. Sync will retry automatically.",
+  "autosave-storage-error": "Device storage unavailable. Keep this editor open until the note syncs.",
+  "autosave-conflict": "This note changed elsewhere. Your draft is on this device. Reopen the note and review it before saving.",
+  "autosave-upload": "Waiting for attachments to finish uploading.",
   "leave-note-editor": "Leave the editor? Unsaved changes to attachments, references or note settings will be lost.",
   "hello": "hello",
   "blinko": "Blinko",
@@ -846,5 +850,9 @@
   "text-direction": "Text direction",
   "direction-auto": "Automatic",
   "direction-rtl": "Right to left",
-  "direction-ltr": "Left to right"
+  "direction-ltr": "Left to right",
+  "animation-speed": "Animation speed",
+  "animation-normal": "Normal",
+  "animation-fast": "Fast",
+  "animation-off": "Off"
 }

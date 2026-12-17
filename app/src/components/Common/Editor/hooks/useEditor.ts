@@ -450,6 +450,9 @@ export const useEditorInit = (
       },
       tab: '\t',
       undoDelay: 20,
+      // Edit drafts are keyed by note. Vditor's shared cache would override them
+      // and force a second parse of the whole article after initialization.
+      ...(mode === 'edit' ? { cache: { enable: false } } : {}),
       value: initialValue,
       toolbarConfig: {
         hide: !showToolbar,
@@ -467,7 +470,7 @@ export const useEditorInit = (
         }
       },
       after: () => {
-        vditor.setValue(initialValue);
+        if (mode !== 'edit') vditor.setValue(initialValue);
         store.init({
           onChange,
           onSend,

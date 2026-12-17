@@ -1,3 +1,4 @@
+import { dialogTransition } from '@/lib/animation';
 import React, { useRef, useEffect } from 'react';
 import { Modal, ModalContent, ModalBody, Input, Button, Divider } from '@heroui/react';
 import { Icon } from '@/components/Common/Iconify/icons';
@@ -326,12 +327,12 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
           enter: {
             y: 0,
             opacity: 1,
-            transition: { type: 'spring', bounce: 0.5, duration: 0.6, },
+            transition: dialogTransition(0.6),
           },
           exit: {
             y: -20,
             opacity: 0,
-            transition: { type: 'spring', bounce: 0.5, duration: 0.3, },
+            transition: dialogTransition(0.3),
           },
         }
       }}

@@ -1,3 +1,4 @@
+import { chartMotion } from '@/lib/animation';
 import React, { useEffect, useRef } from 'react';
 import * as echarts from 'echarts';
 
@@ -18,7 +19,7 @@ export const EchartsWrapper = ({ options }: EchartsWrapperProps) => {
 
     try {
       const parsedOptions = JSON.parse(options);
-      chartInstance.current.setOption(parsedOptions);
+      chartInstance.current.setOption({ ...parsedOptions, ...chartMotion() });
     } catch (error) {
       console.error('Failed to parse echarts options:', error);
     }

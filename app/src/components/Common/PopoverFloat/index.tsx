@@ -1,3 +1,4 @@
+import { dialogTransition } from '@/lib/animation';
 import React, { useEffect, useRef } from 'react';
 import { observer } from 'mobx-react-lite';
 import { Card } from '@heroui/react';
@@ -74,7 +75,7 @@ const PopoverFloat = observer(({
       variants={{
         enter: {
           opacity: 1,
-          transition: { type: 'spring', bounce: 0.5, duration: 0.4 },
+          transition: dialogTransition(0.4),
           zIndex: 3000,
           y: 5,
           x: 0
@@ -82,7 +83,7 @@ const PopoverFloat = observer(({
         exit: {
           opacity: 0,
           y: -5,
-          transition: { type: 'spring', bounce: 0.5, duration: 0.3 },
+          transition: dialogTransition(0.3),
           transitionEnd: {
             zIndex: -99
           }
