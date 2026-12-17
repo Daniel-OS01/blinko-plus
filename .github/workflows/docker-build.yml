@@ -3,12 +3,25 @@ name: Docker build
 on:
   workflow_dispatch:
     inputs:
+      registry:
+        description: Container registry
+        type: choice
+        options: [dockerhub, ghcr, both]
+        default: dockerhub
       publish_preview:
-        description: Push a preview tag for this commit to Docker Hub
+        description: Push a preview tag for this commit to the selected registry
         type: boolean
         default: false
   workflow_call:
+    secrets:
+      DOCKER_USERNAME:
+        required: false
+      DOCKER_PASSWORD:
+        required: false
     inputs:
+      registry:
+        type: string
+        required: true
       version:
         type: string
         required: true
@@ -24,9 +37,10 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 env:
-  IMAGE: daniel3252/blinko-plus
+  IMAGES: ${{ inputs.registry == 'both' && 'daniel3252/blinko-plus,ghcr.io/daniel-os01/blinko-plus' || inputs.registry == 'ghcr' && 'ghcr.io/daniel-os01/blinko-plus' || 'daniel3252/blinko-plus' }}
   SOURCE_SHA: ${{ inputs.sha || github.sha }}
 
 jobs:
@@ -50,11 +64,13 @@ jobs:
           path: source
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: inputs.version
+        if: inputs.version || inputs.publish_preview
         with:
-          ref: ${{ inputs.tools_sha }}
+          ref: ${{ inputs.tools_sha || github.sha }}
           path: tools
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            .github/actions/registry-login
           persist-credentials: false
       - uses: actions/setup-node@v4
         if: inputs.version
@@ -67,11 +83,13 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: node ../tools/.github/scripts/release.mjs stamp
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - name: Check credentials and sign in to selected registries
         if: inputs.version || inputs.publish_preview
+        uses: ./tools/.github/actions/registry-login
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          registry: ${{ inputs.registry }}
+          docker_username: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_USERNAME || '' }}
+          docker_password: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_PASSWORD || '' }}
       - name: Build image
         id: build
         uses: docker/build-push-action@v6
@@ -85,7 +103,8 @@ jobs:
             org.opencontainers.image.version=${{ inputs.version || env.SOURCE_SHA }}
           cache-from: type=gha,scope=blinko-plus-${{ matrix.arch }}
           cache-to: type=gha,scope=blinko-plus-${{ matrix.arch }},mode=max,ignore-error=true
-          outputs: ${{ (inputs.version || inputs.publish_preview) && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker' }}
+          tags: ${{ (inputs.version || inputs.publish_preview) && env.IMAGES || '' }}
+          outputs: ${{ (inputs.version || inputs.publish_preview) && 'type=image,push-by-digest=true,name-canonical=true,push=true' || 'type=docker' }}
       - name: Record published digest
         if: inputs.version || inputs.publish_preview
         env:
@@ -114,10 +133,18 @@ jobs:
           pattern: digest-*
           merge-multiple: true
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v4
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          ref: ${{ inputs.tools_sha || github.sha }}
+          path: tools
+          sparse-checkout: .github/actions/registry-login
+          persist-credentials: false
+      - name: Check credentials and sign in to selected registries
+        uses: ./tools/.github/actions/registry-login
+        with:
+          registry: ${{ inputs.registry }}
+          docker_username: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_USERNAME || '' }}
+          docker_password: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_PASSWORD || '' }}
       - name: Publish and verify both architectures
         shell: bash
         env:
@@ -125,16 +152,21 @@ jobs:
           SET_LATEST: ${{ inputs.set_latest }}
         run: |
           set -euo pipefail
-          sources=()
-          for arch in amd64 arm64; do
-            digest=$(<"digests/$arch.digest")
-            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-            sources+=("$IMAGE@$digest")
-          done
+          IFS=, read -ra image_names <<< "$IMAGES"
           tag="${VERSION:-preview-${SOURCE_SHA:0:12}}"
-          docker buildx imagetools create -t "$IMAGE:$tag" "${sources[@]}"
-          docker buildx imagetools inspect --raw "$IMAGE:$tag" |
-            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64","arm64"])'
+          for image in "${image_names[@]}"; do
+            sources=()
+            for arch in amd64 arm64; do
+              digest=$(<"digests/$arch.digest")
+              [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+              sources+=("$image@$digest")
+            done
+            docker buildx imagetools create -t "$image:$tag" "${sources[@]}"
+            docker buildx imagetools inspect --raw "$image:$tag" |
+              jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64","arm64"])'
+          done
           if [[ "$SET_LATEST" == true ]]; then
-            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$tag"
+            for image in "${image_names[@]}"; do
+              docker buildx imagetools create -t "$image:latest" "$image:$tag"
+            done
           fi

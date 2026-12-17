@@ -4,7 +4,7 @@ networks:
 
 services:
   blinko-website:
-    image: daniel3252/blinko-plus:latest
+    image: "${BLINKO_IMAGE:-daniel3252/blinko-plus}:${BLINKO_TAG:-latest}"
     # container_name: blinko-website
     environment:
       NODE_ENV: production
