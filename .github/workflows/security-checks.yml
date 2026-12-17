@@ -11,6 +11,7 @@ on:
       - 'package.json'
       - 'bun.lock'
       - '.github/workflows/**'
+      - '.github/actions/**'
       - '.github/scripts/**'
       - 'dockerfile'
       - '.dockerignore'
@@ -30,6 +31,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --test .github/scripts/release.test.mjs
+      - run: bash .github/scripts/registry-login.test.sh
       - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.9
 
   security:

@@ -13,6 +13,11 @@ on:
         type: boolean
         default: false
   workflow_call:
+    secrets:
+      DOCKER_USERNAME:
+        required: false
+      DOCKER_PASSWORD:
+        required: false
     inputs:
       registry:
         type: string
@@ -59,11 +64,13 @@ jobs:
           path: source
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: inputs.version
+        if: inputs.version || inputs.publish_preview
         with:
-          ref: ${{ inputs.tools_sha }}
+          ref: ${{ inputs.tools_sha || github.sha }}
           path: tools
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            .github/actions/registry-login
           persist-credentials: false
       - uses: actions/setup-node@v4
         if: inputs.version
@@ -76,17 +83,13 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: node ../tools/.github/scripts/release.mjs stamp
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        if: (inputs.version || inputs.publish_preview) && inputs.registry != 'dockerhub'
+      - name: Check credentials and sign in to selected registries
+        if: inputs.version || inputs.publish_preview
+        uses: ./tools/.github/actions/registry-login
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - uses: docker/login-action@v3
-        if: (inputs.version || inputs.publish_preview) && inputs.registry != 'ghcr'
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          registry: ${{ inputs.registry }}
+          docker_username: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_USERNAME || '' }}
+          docker_password: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_PASSWORD || '' }}
       - name: Build image
         id: build
         uses: docker/build-push-action@v6
@@ -130,17 +133,18 @@ jobs:
           pattern: digest-*
           merge-multiple: true
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        if: inputs.registry != 'dockerhub'
+      - uses: actions/checkout@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - uses: docker/login-action@v3
-        if: inputs.registry != 'ghcr'
+          ref: ${{ inputs.tools_sha || github.sha }}
+          path: tools
+          sparse-checkout: .github/actions/registry-login
+          persist-credentials: false
+      - name: Check credentials and sign in to selected registries
+        uses: ./tools/.github/actions/registry-login
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          registry: ${{ inputs.registry }}
+          docker_username: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_USERNAME || '' }}
+          docker_password: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_PASSWORD || '' }}
       - name: Publish and verify both architectures
         shell: bash
         env:
@@ -148,9 +152,9 @@ jobs:
           SET_LATEST: ${{ inputs.set_latest }}
         run: |
           set -euo pipefail
-          IFS=, read -ra images <<< "$IMAGES"
+          IFS=, read -ra image_names <<< "$IMAGES"
           tag="${VERSION:-preview-${SOURCE_SHA:0:12}}"
-          for image in "${images[@]}"; do
+          for image in "${image_names[@]}"; do
             sources=()
             for arch in amd64 arm64; do
               digest=$(<"digests/$arch.digest")
@@ -162,7 +166,7 @@ jobs:
               jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64","arm64"])'
           done
           if [[ "$SET_LATEST" == true ]]; then
-            for image in "${images[@]}"; do
+            for image in "${image_names[@]}"; do
               docker buildx imagetools create -t "$image:latest" "$image:$tag"
             done
           fi

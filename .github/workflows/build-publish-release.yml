@@ -73,6 +73,9 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/docker-build.yml
+    secrets:
+      DOCKER_USERNAME: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_USERNAME || '' }}
+      DOCKER_PASSWORD: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_PASSWORD || '' }}
     with:
       registry: ${{ inputs.registry || 'both' }}
       version: ${{ needs.prepare.outputs.version }}

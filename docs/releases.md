@@ -30,6 +30,16 @@ Run workflows from `main`. Choose `dockerhub` (manual default), `ghcr` (GitHub P
 
 Publishing a regular GitHub release targets both registries and updates `latest`. GitHub prereleases with numeric tags such as v2.9.0 only get a version tag. Tags with suffixes such as 2.9.0-rc.1 are rejected.
 
+## Troubleshoot Docker Hub sign-in
+
+In **Settings → Environments → main → Environment secrets**, set `DOCKER_USERNAME` to your Docker ID and `DOCKER_PASSWORD` to a [Docker Hub personal access token](https://docs.docker.com/security/access-tokens/) with Read & Write access. Keep the token out of Compose and GitHub Variables.
+
+- **Missing or blank** means the job did not receive a usable value. Check the exact secret name. The environment secret overrides a repository secret of the same name. Start a new workflow run after saving.
+- **Unauthorized at login** means you should check the Docker ID, token owner, expiration and revocation status.
+- **Denied during push** means you should check token write permissions and the account's access to `daniel3252/blinko-plus`.
+
+Choose `ghcr` for GitHub Packages alone. This skips Docker Hub credentials entirely.
+
 ## Choosing a version
 
 | Level | Starting at 2.2.2 |
