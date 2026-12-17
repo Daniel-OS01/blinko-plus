@@ -3,7 +3,7 @@ import { ToastPlugin } from '@/store/module/Toast/Toast';
 import "vditor/dist/index.css";
 import '@/styles/vditor.css';
 import { BaseStore } from '@/store/baseStore';
-import { useTextDirection, type TextDirection } from '@/lib/textDirection';
+import { useTextDirection } from '@/lib/textDirection';
 import { RootStore } from '@/store';
 import React, { ReactElement, useState, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
@@ -14,7 +14,7 @@ import { BlinkoStore } from '@/store/blinkoStore';
 import { useTranslation } from 'react-i18next';
 import { useMediaQuery } from 'usehooks-ts';
 import { type Attachment } from '@shared/lib/types';
-import { Button, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Card, Popover, PopoverTrigger, PopoverContent } from '@heroui/react';
+import { Card, Popover, PopoverTrigger, PopoverContent } from '@heroui/react';
 import { AttachmentsRender, ReferenceRender } from '../AttachmentRender';
 import { UploadButtons } from './Toolbar/UploadButtons';
 import { ReferenceButton } from './Toolbar/ReferenceButton';
@@ -58,8 +58,7 @@ type IProps = {
 }
 
 const Editor = observer(({ autosave, canLeave, content, onChange, onSend, isSendLoading, originFiles, originReference = [], mode, onHeightChange, hiddenToolbar = false, withoutOutline = false, initialData, showTopToolbar = false }: IProps) => {
-  const [override, setOverride] = useState<TextDirection>();
-  const direction = override ?? RootStore.Get(BaseStore).textDirection.value;
+  const direction = RootStore.Get(BaseStore).textDirection.value;
   const directionRef = useTextDirection(direction);
   const cardRef = React.useRef(null)
   const isPc = useMediaQuery('(min-width: 768px)')
@@ -139,19 +138,6 @@ const Editor = observer(({ autosave, canLeave, content, onChange, onSend, isSend
     <div className='flex items-center gap-1 ms-auto'>
       {store.showIsEditText && <div className="text-red-500 text-xs me-2">{t('edited')}</div>}
       {isPc && !showTopToolbar && <FullScreenButton isFullscreen={store.isFullscreen} onClick={handleFullScreenToggle} />}
-      <Dropdown>
-        <DropdownTrigger>
-          <Button isIconOnly size="sm" variant="light" aria-label={t('text-direction')} title={t('direction-' + direction)}>
-            {direction === 'auto' ? '⇄' : direction === 'rtl' ? '←' : '→'}
-          </Button>
-        </DropdownTrigger>
-        <DropdownMenu aria-label={t('text-direction')} selectionMode="single" selectedKeys={[direction]}
-          onAction={key => {
-            if (key === 'auto' || key === 'rtl' || key === 'ltr') setOverride(key);
-          }}>
-          {['auto', 'rtl', 'ltr'].map(key => <DropdownItem key={key}>{t('direction-' + key)}</DropdownItem>)}
-        </DropdownMenu>
-      </Dropdown>
       <ViewModeButton viewMode={store.viewMode} />
       <SendButton store={store} isSendLoading={isSendLoading} />
     </div>

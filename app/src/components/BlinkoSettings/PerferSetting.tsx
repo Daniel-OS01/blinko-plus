@@ -355,6 +355,17 @@ export const PerferSetting = observer(() => {
       } />
 
 
+    {blinko.config.value?.timeFormat === 'relative' && (
+      <Item
+        leftContent={<>{t('compact-note-time')}</>}
+        rightContent={<Switch
+          aria-label={t('compact-note-time')}
+          isSelected={base.compactNoteTime.value}
+          onValueChange={value => base.compactNoteTime.save(value)}
+        />}
+      />
+    )}
+
     <Item
       leftContent={<>{t('page-size')}</>}
       rightContent={

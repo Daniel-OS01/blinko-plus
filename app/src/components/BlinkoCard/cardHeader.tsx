@@ -30,6 +30,8 @@ export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpande
   const { t } = useTranslation();
   const iconSize = isExpanded ? '20' : '16';
   const isIOSDevice = useIsIOS();
+  // On phones these hover shortcuts duplicate actions in the note menu.
+  const shortcutClass = isShareMode || isExpanded ? 'contents' : 'hidden md:contents';
 
   const handleTodoToggle = async (e) => {
     e.stopPropagation();
@@ -55,7 +57,7 @@ export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpande
 
   return (
     <div className={`flex items-center select-none ${isExpanded ? 'mb-4' : 'mb-1'}`}>
-      <div className={`flex items-center w-full gap-1 ${isExpanded ? 'text-base' : 'text-xs'}`}>
+      <div className={`flex flex-wrap items-center w-full min-w-0 gap-x-1 ${isExpanded ? 'text-base' : 'text-xs'}`}>
         {blinkoItem.isShare && !isShareMode && (
           <Tooltip content={t('shared')} delay={1000}>
             <div className="flex items-center gap-2">
@@ -104,7 +106,7 @@ export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpande
 
         <Tooltip content={t('edit-time')} delay={1000}>
           <div 
-            className={`${isExpanded ? 'text-sm' : 'text-xs'} text-desc cursor-pointer transition-colors`}
+            className={`${isExpanded ? 'text-sm' : 'text-xs'} max-w-full truncate text-desc cursor-pointer transition-colors`}
             onClick={(e) => {
               e.stopPropagation();
               blinko.curSelectedNote = _.cloneDeep(blinkoItem);
@@ -124,7 +126,7 @@ export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpande
           content={blinkoItem.content + `\n${blinkoItem.attachments?.map(i => window.location.origin + i.path).join('\n')}`}
         />
 
-        <CommentButton blinkoItem={blinkoItem} />
+        <div className={shortcutClass}><CommentButton blinkoItem={blinkoItem} /></div>
 
         {isShareMode && (
           <Tooltip content="RSS" delay={1000}>
@@ -137,7 +139,7 @@ export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpande
         )}
 
         {!isShareMode && (
-          <ShareButton blinkoItem={blinkoItem} isIOSDevice={isIOSDevice} />
+          <div className={shortcutClass}><ShareButton blinkoItem={blinkoItem} isIOSDevice={isIOSDevice} /></div>
         )}
 
         {/* History button for viewing note versions */}
@@ -155,7 +157,7 @@ export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpande
               icon="mingcute:delete-2-line"
               width={iconSize}
               height={iconSize}
-              className={`opacity-0 group-hover/card:opacity-100 group-hover/card:translate-x-0 ms-2 cursor-pointer hover:text-red-500 text-desc ${blinkoItem.isRecycle ? 'text-red-500 opacity-100' : ''}`}
+              className={`${isExpanded || blinkoItem.isRecycle ? '' : 'hidden md:block'} opacity-0 group-hover/card:opacity-100 group-hover/card:translate-x-0 ms-2 cursor-pointer hover:text-red-500 text-desc ${blinkoItem.isRecycle ? 'text-red-500 opacity-100' : ''}`}
               onClick={(e) => {
                 e.stopPropagation();
                 PromiseCall(api.notes.trashMany.mutate({ ids: [blinkoItem.id!] })).then(() => {

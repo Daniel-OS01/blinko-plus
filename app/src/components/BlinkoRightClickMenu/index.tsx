@@ -34,7 +34,7 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
     size: 'sm' as any,
     isOpen: true,
     onlyContent: true,
-    isDismissable: false,
+    isDismissable: !showExpired,
     showOnlyContentCloseButton: true,
     content: () => {
       const [createdAt, setCreatedAt] = useState(blinko.curSelectedNote?.createdAt ?

@@ -88,7 +88,8 @@ export class BaseStore implements Store {
   }
 
   locale = new StorageState({ key: 'language', default: 'en' });
-  textDirection = new StorageState<TextDirection>({ key: 'textDirection', default: 'rtl' });
+  textDirection = new StorageState<TextDirection>({ key: 'textDirection', default: 'auto' });
+  compactNoteTime = new StorageState<boolean>({ key: 'compactNoteTime', default: true });
   locales = [
     { value: 'he', label: 'עברית' },
     { value: 'en', label: 'English' },

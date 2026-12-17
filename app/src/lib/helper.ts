@@ -306,6 +306,24 @@ export const formatTime = (
     : date.format(config?.timeFormat ?? 'YYYY-MM-DD HH:mm:ss');
 };
 
+export const compactTime = (
+  time: Date | string | number | undefined,
+  locale: string,
+  now = Date.now(),
+) => {
+  if (time == null) return '';
+  const date = dayjs(time);
+  if (!date.isValid() || date.valueOf() > now) return '';
+  const current = dayjs(now);
+  for (const unit of ['year', 'month', 'day', 'hour', 'minute'] as const) {
+    const count = current.diff(date, unit);
+    if (count > 0) {
+      return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short' }).format(count);
+    }
+  }
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(0, 'second');
+};
+
 export const getDisplayTime = (
   createdAt: Date | string | number | undefined,
   updatedAt: Date | string | number | undefined,
