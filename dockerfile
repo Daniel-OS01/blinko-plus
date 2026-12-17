@@ -23,18 +23,19 @@ RUN if [ "$USE_MIRROR" = "true" ]; then \
         echo "Using Default Mirror to Install Dependencies"; \
     fi
 
-# Pre-install Sharp for ARM architecture
-RUN if [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then \
+# Keep the mirror in scope for install hooks as well as explicit generation.
+RUN if [ "$USE_MIRROR" = "true" ]; then \
+        export PRISMA_ENGINES_MIRROR="https://registry.npmmirror.com/-/binary/prisma"; \
+    fi && \
+    if [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then \
         echo "Detected ARM architecture, installing sharp platform-specific dependencies..." && \
         mkdir -p /tmp/sharp-cache && \
         export SHARP_CACHE_DIRECTORY=/tmp/sharp-cache && \
         bun install --platform=linux --arch=arm64 sharp@0.34.1 --no-save --unsafe-perm || \
         bun install --force @img/sharp-linux-arm64 --no-save; \
-    fi
-
-# Install Dependencies and Build App
-RUN bun install --unsafe-perm
-RUN if [ "$USE_MIRROR" = "true" ]; then export PRISMA_ENGINES_MIRROR="https://registry.npmmirror.com/-/binary/prisma"; fi && bunx prisma generate
+    fi && \
+    bun install --unsafe-perm && \
+    bunx prisma generate
 RUN bun run build:web
 RUN bun run build:seed
 

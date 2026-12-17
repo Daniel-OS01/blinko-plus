@@ -32,6 +32,8 @@ test('resolve dispatches and retries with missing, remote and conflicting tags',
   commit();
   const first = git(origin, 'rev-parse', 'HEAD');
   git(origin, 'tag', 'v2.9.0');
+  git(origin, '-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+    'tag', '-a', '2.8.8', '-m', 'annotated release', first);
   commit();
   const head = git(origin, 'rev-parse', 'HEAD');
   git(dir, 'clone', '-q', '--no-tags', origin, cwd);
@@ -42,6 +44,10 @@ test('resolve dispatches and retries with missing, remote and conflicting tags',
   const missing = { RELEASE_TAG: '2.8.9' };
   assert.deepEqual(resolve(missing), { version: '2.8.9', tag: '2.8.9', sha: head });
   assert.equal(resolve({ ...missing, RELEASE_SHA: first }).sha, first);
+  const annotated = { RELEASE_TAG: '2.8.8' };
+  assert.equal(resolve(annotated).sha, first);
+  assert.equal(resolve({ ...annotated, RELEASE_SHA: first }).sha, first);
+  assert.throws(() => resolve({ ...annotated, RELEASE_SHA: head }), /different commit/);
   assert.deepEqual(resolve({ RELEASE_VERSION: '2.9.0' }), { version: '2.9.0', tag: 'v2.9.0', sha: first });
   assert.equal(resolve({ RELEASE_LEVEL: 'minor' }).version, '2.9.1');
   assert.equal(resolve({ RELEASE_VERSION: 'v2.9.0', RELEASE_TEST: 'true' }).sha, head);
@@ -51,10 +57,16 @@ test('resolve dispatches and retries with missing, remote and conflicting tags',
 
   const config = join(cwd, 'app/src-tauri/tauri.conf.json');
   mkdirSync(join(cwd, 'app/src-tauri'), { recursive: true });
-  writeFileSync(config, '{"bundle":{},"plugins":{"updater":{}}}');
+  writeFileSync(config, '{"bundle":{},"plugins":{"updater":{"endpoints":["https://example.org/latest.json"]}}}');
   run('stamp', { RELEASE_VERSION: 'v2.8.9', TAURI_SIGNING_PUBLIC_KEY: '' });
   const tauri = JSON.parse(readFileSync(config));
   assert.equal(tauri.version, '2.8.9');
   assert.equal(JSON.parse(readFileSync(join(cwd, 'package.json'))).version, tauri.version);
   assert.equal(tauri.bundle.createUpdaterArtifacts, false);
+  assert.deepEqual(tauri.plugins.updater.endpoints, []);
+  run('stamp', { RELEASE_VERSION: '2.8.9', TAURI_SIGNING_PUBLIC_KEY: 'fixture' });
+  const signed = JSON.parse(readFileSync(config));
+  assert.equal(signed.bundle.createUpdaterArtifacts, true);
+  assert.equal(signed.plugins.updater.pubkey, 'fixture');
+  assert.deepEqual(signed.plugins.updater.endpoints, []);
 });

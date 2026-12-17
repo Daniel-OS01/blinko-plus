@@ -38,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-release-${{ github.repository }}
+  group: app-release-${{ github.repository }}-${{ inputs.is-test && 'test' || 'publish' }}
   cancel-in-progress: false
 
 jobs:
@@ -49,6 +49,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
       sha: ${{ steps.release.outputs.sha }}
+      sign: ${{ !inputs.is-test && vars.TAURI_SIGNING_PUBLIC_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,8 +135,8 @@ jobs:
       - name: Build desktop packages
         working-directory: app
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ !inputs.is-test && vars.TAURI_SIGNING_PUBLIC_KEY && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ !inputs.is-test && vars.TAURI_SIGNING_PUBLIC_KEY && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.set-version.outputs.sign == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.set-version.outputs.sign == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: bun run tauri build
       - uses: actions/upload-artifact@v4
         with:
@@ -166,6 +167,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: build-metadata
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
       - name: Configure Android signing
         env:
           KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE }}
@@ -178,13 +185,24 @@ jobs:
           fi
           umask 077
           printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
-          printf 'password=%s\nkeyAlias=%s\nstoreFile=%s/upload.jks\n' "$PASSWORD" "$ALIAS" "$RUNNER_TEMP" > app/src-tauri/gen/android/keystore.properties
+          cat > "$RUNNER_TEMP/Signing.java" <<'JAVA'
+          import java.nio.file.*;
+          import java.util.Properties;
+
+          class Signing {
+            public static void main(String[] args) throws Exception {
+              var properties = new Properties();
+              properties.setProperty("password", System.getenv("PASSWORD"));
+              properties.setProperty("keyAlias", System.getenv("ALIAS"));
+              properties.setProperty("storeFile", Path.of(System.getenv("RUNNER_TEMP"), "upload.jks").toString());
+              try (var out = Files.newOutputStream(Path.of(args[0]))) {
+                properties.store(out, null);
+              }
+            }
+          }
+          JAVA
+          java "$RUNNER_TEMP/Signing.java" app/src-tauri/gen/android/keystore.properties
           chmod +x app/src-tauri/gen/android/gradlew
-      - name: Setup JDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3

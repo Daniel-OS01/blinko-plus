@@ -35,7 +35,9 @@ services:
 
   # Blinko application
   blinko:
-    image: daniel3252/blinko-plus:latest
+    build:
+      context: ..
+      dockerfile: dockerfile
     container_name: blinko-test
     depends_on:
       postgres:

@@ -29,9 +29,9 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          version="${VERSION#v}"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected a published release version"; exit 1; }
-          docker buildx imagetools inspect --raw "$IMAGE:$version" |
+          normalized_version="${VERSION#v}"
+          [[ "$normalized_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected a published release version"; exit 1; }
+          docker buildx imagetools inspect --raw "$IMAGE:$normalized_version" |
             jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64","arm64"])'
-          docker buildx imagetools create -t "$IMAGE:stable" "$IMAGE:$version"
+          docker buildx imagetools create -t "$IMAGE:stable" "$IMAGE:$normalized_version"
           docker buildx imagetools inspect "$IMAGE:stable"

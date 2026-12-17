@@ -76,7 +76,8 @@ function stamp(env) {
     if (path.endsWith('tauri.conf.json')) {
       config.bundle.createUpdaterArtifacts = Boolean(env.TAURI_SIGNING_PUBLIC_KEY);
       if (env.TAURI_SIGNING_PUBLIC_KEY) config.plugins.updater.pubkey = env.TAURI_SIGNING_PUBLIC_KEY;
-      config.plugins.updater.endpoints = ['https://github.com/Daniel-OS01/blinko-plus/releases/latest/download/latest.json'];
+      // Signing artifacts alone does not publish a latest.json feed.
+      config.plugins.updater.endpoints = [];
     }
     writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
   }
