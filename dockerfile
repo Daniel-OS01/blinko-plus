@@ -69,7 +69,8 @@ ENV TRUST_PROXY=1
 # Set Sharp environment variables
 ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
 
-RUN apk add --no-cache openssl vips-dev python3 py3-setuptools make g++ gcc libc-dev linux-headers && \
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client musl musl-utils && \
+    apk add --no-cache openssl vips-dev python3 py3-setuptools make g++ gcc libc-dev linux-headers && \
     if [ "$USE_MIRROR" = "true" ]; then \
         echo "Using Taobao Mirror to Install Dependencies" && \
         npm config set registry https://registry.npmmirror.com; \
@@ -101,8 +102,8 @@ RUN if [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then \
 RUN echo "Installing additional dependencies..." && \
     npm install @node-rs/crc32 lightningcss sharp@0.34.1 prisma@5.22.0 @prisma/client@5.22.0 && \
     npm install sqlite3@5.1.7 && \
-    npm install --legacy-peer-deps llamaindex @langchain/community@0.3.40 \
-        @langchain/core@0.3.78 langchain@0.3.36 pdf-parse@1.1.2 \
+    npm install --legacy-peer-deps llamaindex @langchain/community@0.3.59 \
+        @langchain/core@0.3.80 langchain@0.3.37 pdf-parse@1.1.2 \
         d3-dsv@3.0.1 mammoth@1.13.1 word-extractor@1.0.4 && \
     npm install --legacy-peer-deps @libsql/client @libsql/core && \
     npx prisma generate && \
