@@ -26,6 +26,7 @@ import {
   useEditorFiles,
   useEditorHeight
 } from './hooks/useEditor';
+import { createLeaveGuard } from './leaveGuard';
 import { EditorStore } from "./editorStore";
 import { AIWriteButton } from "./Toolbar/AIWriteButton";
 import { FullScreenButton } from "./Toolbar/FullScreenButton";
@@ -37,6 +38,7 @@ import { ResourceReferenceButton } from "./Toolbar/ResourceReferenceButton";
 
 //https://ld246.com/guide/markdown
 type IProps = {
+  canLeave?: { current: () => boolean },
   mode: 'create' | 'edit' | 'comment',
   content: string,
   onChange?: (content: string) => void,
@@ -52,7 +54,7 @@ type IProps = {
   showTopToolbar?: boolean
 }
 
-const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles, originReference = [], mode, onHeightChange, hiddenToolbar = false, withoutOutline = false, initialData, showTopToolbar = false }: IProps) => {
+const Editor = observer(({ canLeave, content, onChange, onSend, isSendLoading, originFiles, originReference = [], mode, onHeightChange, hiddenToolbar = false, withoutOutline = false, initialData, showTopToolbar = false }: IProps) => {
   const [override, setOverride] = useState<TextDirection>();
   const direction = override ?? RootStore.Get(BaseStore).textDirection.value;
   const directionRef = useTextDirection(direction);
@@ -176,6 +178,13 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
   useEditorInit(store, onChange, onSend, mode, originReference, initalContent);
   useEditorEvents(store);
   useEditorFiles(store, blinko, originFiles);
+
+  useEffect(() => {
+    if (!canLeave || mode !== 'edit') return;
+    canLeave.current = createLeaveGuard(store, () => blinko.upsertNote.loading.value,
+      () => window.confirm(t('leave-note-editor')));
+    return () => { canLeave.current = () => true; };
+  }, [canLeave, mode, store, blinko, t]);
   useEditorHeight(onHeightChange, blinko, content, store);
 
   // Handle initial data from sharing

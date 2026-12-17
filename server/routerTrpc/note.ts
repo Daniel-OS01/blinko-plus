@@ -253,6 +253,7 @@ export const noteRouter = router({
       return notes.map((note) => ({
         ...note,
         isInternalShared: note.internalShares.length > 0,
+        canEdit: note.accountId === Number(ctx.id) || note.internalShares.some(share => share.accountId === Number(ctx.id) && share.canEdit),
       }));
     }),
   publicList: publicProcedure
@@ -580,6 +581,7 @@ export const noteRouter = router({
         z.null(),
         notesSchema.merge(
           z.object({
+            canEdit: z.boolean().optional(),
             attachments: z.array(attachmentsSchema),
             tags: z.array(
               tagsToNoteSchema.merge(
@@ -626,7 +628,7 @@ export const noteRouter = router({
     )
     .mutation(async function ({ input, ctx }) {
       const { id } = input;
-      return await prisma.notes.findFirst({
+      const note = await prisma.notes.findFirst({
         where: {
           id,
           OR: [
@@ -635,6 +637,7 @@ export const noteRouter = router({
           ]
         },
         include: {
+          internalShares: { where: { accountId: Number(ctx.id) }, select: { canEdit: true } },
           tags: {
             include: {
               tag: true,
@@ -668,6 +671,9 @@ export const noteRouter = router({
           _count: { select: { comments: true, histories: true } },
         },
       });
+      if (!note) return null;
+      const { internalShares, ...detail } = note;
+      return { ...detail, canEdit: note.accountId === Number(ctx.id) || internalShares.some(share => share.canEdit) };
     }),
   dailyReviewNoteList: authProcedure
     .meta({ openapi: { method: 'GET', path: '/v1/note/daily-review-list', summary: 'Query daily review note list', protect: true, tags: ['Note'] } })

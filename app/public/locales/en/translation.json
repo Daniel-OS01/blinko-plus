@@ -1,4 +1,5 @@
 {
+  "leave-note-editor": "Leave the editor? Unsaved changes to attachments, references or note settings will be lost.",
   "hello": "hello",
   "blinko": "Blinko",
   "notes": "Notes",

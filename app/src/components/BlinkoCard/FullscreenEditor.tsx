@@ -14,42 +14,58 @@ import { MarkdownRender } from "@/components/Common/MarkdownRender";
 import { FilesAttachmentRender } from "../Common/AttachmentRender";
 import { ReferencesContent } from "./referencesContent";
 import { useTranslation } from "react-i18next";
+import { isPlainClick, type Press } from "./cardClick";
+import { DialogStore } from "@/store/module/Dialog";
+
+const hasPopover = () => RootStore.Get(DialogStore).preventClose ||
+  !!document.querySelector('[role="menu"], [role="listbox"], [aria-expanded="true"][aria-haspopup], .PhotoView-Portal [class*="PhotoView__"]');
 
 interface FullscreenEditorProps {
   blinkoItem: BlinkoItem;
-  isOpen: boolean;
   onClose: () => void;
 }
 
-export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: FullscreenEditorProps) => {
+export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEditorProps) => {
   const isPc = useMediaQuery('(min-width: 768px)');
   const blinko = RootStore.Get(BlinkoStore);
   const { t } = useTranslation();
   const [viewMode, setViewMode] = useState<string>('wysiwyg');
-  const [editorMode, setEditorMode] = useState<'preview' | 'edit'>('preview');
+  const [mode, setEditorMode] = useState<'preview' | 'edit'>('edit');
+  const [note, setNote] = useState<BlinkoItem>();
+  const readOnly = blinkoItem.canEdit === false || note?.canEdit === false;
+  const editorMode = readOnly ? 'preview' : mode;
+  const canLeave = useRef(() => true);
+  const marginPress = useRef<Press | null>(null);
   const editorContainerRef = useRef<HTMLDivElement>(null);
   
   // Clean up fullscreen editor state when closing
-  const handleClose = () => {
+  const close = () => {
     blinko.fullscreenEditorNoteId = null;
-    setEditorMode('preview');
     onClose();
   };
 
+  const handleClose = () => { if (canLeave.current()) close(); };
+
   // Switch to edit mode
   const handleSwitchToEdit = () => {
+    if (!note || readOnly) return;
+    // A reference dialog may have selected another note since preview opened.
+    blinko.curSelectedNote = _.cloneDeep(note);
     setEditorMode('edit');
   };
 
   // Switch back to preview mode
   const handleSwitchToPreview = () => {
+    if (!note || !canLeave.current()) return;
+    const draft = blinko.editContentStorage.list?.find(item => item.id === note.id);
+    if (draft) setNote({ ...note, content: draft.content });
     setEditorMode('preview');
   };
   
 
   // Set default view mode to wysiwyg when opening editor in edit mode
   useEffect(() => {
-    if (isOpen && editorMode === 'edit') {
+    if (editorMode === 'edit') {
       const originalMode = localStorage.getItem('blinko-editor-view-mode');
       localStorage.setItem('blinko-editor-view-mode', 'wysiwyg');
       setViewMode('wysiwyg');
@@ -69,50 +85,38 @@ export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: Fulls
         eventBus.off('editor:setViewMode', handleViewModeChange);
       };
     }
-  }, [isOpen, editorMode]);
+  }, [editorMode]);
 
-  // Set curSelectedNote when opening editor
+  // Vditor reads the selected note on mount. Never replace it after typing starts.
   useEffect(() => {
-    if (isOpen) {
-      // Load fresh note data from server
-      if (blinkoItem.id) {
-        blinko.noteDetail.call({ id: blinkoItem.id }).then(() => {
-          if (blinko.noteDetail.value) {
-            blinko.curSelectedNote = _.cloneDeep(blinko.noteDetail.value);
-          }
-        });
-      } else {
-        // Fallback to prop data if no id
-        blinko.curSelectedNote = _.cloneDeep(blinkoItem);
-        blinko.noteDetail.value = _.cloneDeep(blinkoItem);
+    let active = true;
+    const open = async () => {
+      const detail = blinkoItem.id
+        ? await blinko.noteDetail.call({ id: blinkoItem.id }).catch(() => {
+          console.warn('Article detail unavailable. Showing cached preview.');
+          return undefined;
+        })
+        : undefined;
+      if (!active) return;
+      // A failed fetch cannot establish edit access. Keep the cached preview available.
+      if (!detail || detail.id !== blinkoItem.id) {
+        setNote({ ...blinkoItem, canEdit: false });
+        return;
       }
-    }
-  }, [isOpen, blinkoItem.id]);
+      blinko.curSelectedNote = _.cloneDeep(detail);
+      setNote(detail);
+    };
+    void open();
+    return () => { active = false; };
+  }, [blinkoItem.id]);
 
   // Handle ESC key to close editor
   useEffect(() => {
-    if (!isOpen) return;
-    
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        // Check if PhotoView (image preview) is open
-        // PhotoView creates a portal with class 'PhotoView-Portal' when open
-        const photoViewPortal = document.querySelector('.PhotoView-Portal');
-        if (photoViewPortal) {
-          // Check if PhotoView overlay is visible
-          const photoViewOverlay = photoViewPortal.querySelector('[class*="PhotoView__"]') as HTMLElement;
-          if (photoViewOverlay) {
-            const style = window.getComputedStyle(photoViewOverlay);
-            // If PhotoView is visible, let it handle ESC to close image preview
-            if (style.display !== 'none' && style.opacity !== '0') {
-              return; // Let PhotoView handle ESC
-            }
-          }
-        }
-        
+      if (e.key === 'Escape' && !hasPopover()) {
         // In edit mode, ESC goes back to preview mode first
         if (editorMode === 'edit') {
-          setEditorMode('preview');
+          handleSwitchToPreview();
           return;
         }
         // In preview mode, ESC closes the fullscreen view
@@ -133,36 +137,19 @@ export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: Fulls
       if (mobileHeader) mobileHeader.style.display = '';
       if (bottomBar) bottomBar.style.display = '';
     };
-  }, [isOpen, onClose, editorMode]);
-
-  const handleEditorSended = async () => {
-    // Refresh the note data after saving
-    if (blinkoItem.id) {
-      // Trigger list refresh
-      blinko.updateTicker++;
-      
-      // Re-fetch the note detail to get latest data
-      await blinko.noteDetail.call({ id: blinkoItem.id });
-      if (blinko.noteDetail.value) {
-        blinko.curSelectedNote = _.cloneDeep(blinko.noteDetail.value);
-      }
-    }
-    
-    handleClose();
-  };
+  }, [onClose, editorMode, note]);
 
   // Determine max width based on view mode
   const maxWidth = viewMode === 'sv' ? '1200px' : '1000px';
   const isLongText = (blinkoItem?.content?.length ?? 0) > 1000;
 
-  if (!isOpen) return null;
 
   const editorContent = (
     <div 
       className="fixed inset-0 z-50 bg-background overflow-hidden"
       onPointerDownCapture={(e) => {
-        // Only stop propagation if event is not from editor container (to prevent drag on background)
-        // Allow events from editor container to work normally
+        marginPress.current = e.target === e.currentTarget.firstElementChild && !hasPopover()
+          ? { x: e.clientX, y: e.clientY } : null;
         if (editorContainerRef.current && !editorContainerRef.current.contains(e.target as Node)) {
           e.stopPropagation();
         }
@@ -182,7 +169,13 @@ export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: Fulls
         bottom: 0
       }}
     >
-      <div className="h-full flex">
+      <div className="h-full flex" onClick={e => {
+        const start = marginPress.current;
+        marginPress.current = null;
+        if (start && e.target === e.currentTarget && isPlainClick(e, start) && window.getSelection()?.isCollapsed) {
+          handleClose();
+        }
+      }}>
         <div 
           ref={editorContainerRef}
           className={`w-full mx-auto  h-full flex ${isPc ? 'flex-col px-4' : 'flex-col p-2'}`} 
@@ -205,7 +198,7 @@ export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: Fulls
                 <Icon icon="tabler:arrow-left" width={20} height={20} />
               </Button>
               <div className="flex-1 flex justify-end ml-2 gap-2">
-                {editorMode === 'preview' ? (
+                {readOnly || !note ? null : editorMode === 'preview' ? (
                   <Tooltip content={t('edit')}>
                     <Button
                       isIconOnly
@@ -237,24 +230,35 @@ export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: Fulls
             </div>
           )}
           
-          {editorMode === 'preview' ? (
+          {!note ? null : editorMode === 'preview' ? (
             /* Preview mode - render with MarkdownRender */
             <div
               className="flex-1 overflow-y-auto min-h-0 py-4"
               style={{ height: isPc ? 'calc(100vh - 100px)' : 'calc(100vh - 80px)' }}
-              onDoubleClick={handleSwitchToEdit}
+              onDoubleClick={readOnly ? undefined : handleSwitchToEdit}
             >
               <MarkdownRender
-                content={blinko.noteDetail.value?.content ?? blinkoItem.content}
-                onChange={(newContent) => {
+                content={note.content}
+                isShareMode={readOnly}
+                onChange={readOnly ? undefined : (newContent) => {
+                  setNote({ ...note, content: newContent });
+                  if (blinko.curSelectedNote?.id === note.id && blinko.curSelectedNote) {
+                    blinko.curSelectedNote.content = newContent;
+                  }
+                  const draft = blinko.editContentStorage.list?.find(item => item.id === note.id);
+                  if (draft) {
+                    draft.content = newContent;
+                    blinko.editContentStorage.save();
+                    return;
+                  }
                   blinkoItem.content = newContent;
                   blinko.upsertNote.call({ id: blinkoItem.id, content: newContent, refresh: false });
                 }}
                 largeSpacing={true}
               />
-              <ReferencesContent blinkoItem={blinko.noteDetail.value ?? blinkoItem} className="my-4" />
+              <ReferencesContent blinkoItem={note} className="my-4" />
               <div className={blinkoItem.attachments?.length != 0 ? 'my-2' : ''}>
-                <FilesAttachmentRender files={blinko.noteDetail.value?.attachments ?? blinkoItem.attachments ?? []} preview />
+                <FilesAttachmentRender files={note.attachments ?? []} preview />
               </div>
             </div>
           ) : (
@@ -265,8 +269,9 @@ export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: Fulls
             >
               <BlinkoEditor
                 key={`editor-${blinkoItem.id}`}
+                canLeave={canLeave}
                 mode="edit"
-                onSended={handleEditorSended}
+                onSended={close}
                 withoutOutline={true}
                 showTopToolbar={true}
               />
@@ -286,7 +291,7 @@ export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: Fulls
                 <Icon icon="tabler:arrow-left" width={20} height={20} />
               </Button>
               <div className="flex-1 flex justify-end ml-2 gap-2">
-                {editorMode === 'preview' ? (
+                {readOnly || !note ? null : editorMode === 'preview' ? (
                   <Tooltip content={t('edit')}>
                     <Button
                       isIconOnly
