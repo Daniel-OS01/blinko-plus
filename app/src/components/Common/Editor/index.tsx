@@ -26,6 +26,7 @@ import {
   useEditorFiles,
   useEditorHeight
 } from './hooks/useEditor';
+import { createLeaveGuard } from './leaveGuard';
 import { EditorStore } from "./editorStore";
 import { AIWriteButton } from "./Toolbar/AIWriteButton";
 import { FullScreenButton } from "./Toolbar/FullScreenButton";
@@ -180,13 +181,8 @@ const Editor = observer(({ canLeave, content, onChange, onSend, isSendLoading, o
 
   useEffect(() => {
     if (!canLeave || mode !== 'edit') return;
-    // Text has a per-note draft. Other edits live only in this editor instance.
-    const snapshot = () => JSON.stringify([
-      store.noteType, store.references, store.files.map(file => file.preview), store.metadata,
-    ]);
-    const original = snapshot();
-    canLeave.current = () => !blinko.upsertNote.loading.value &&
-      (snapshot() === original || window.confirm(t('leave-note-editor')));
+    canLeave.current = createLeaveGuard(store, () => blinko.upsertNote.loading.value,
+      () => window.confirm(t('leave-note-editor')));
     return () => { canLeave.current = () => true; };
   }, [canLeave, mode, store, blinko, t]);
   useEditorHeight(onHeightChange, blinko, content, store);
