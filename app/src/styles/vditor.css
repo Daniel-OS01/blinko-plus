@@ -98,7 +98,6 @@
 
 /* Ensure vditor-ir, vditor-sv, vditor-wysiwyg can scroll in fullscreen mode */
 .vditor.fullscreen-editor .vditor-ir,
-.vditor.fullscreen-editor .vditor-sv,
 .vditor.fullscreen-editor .vditor-wysiwyg {
   height: 100%;
   display: flex;
@@ -107,10 +106,14 @@
 }
 
 .vditor.fullscreen-editor .vditor-ir .vditor-reset,
-.vditor.fullscreen-editor .vditor-sv .vditor-reset,
 .vditor.fullscreen-editor .vditor-wysiwyg .vditor-reset {
   overflow-y: auto;
   overflow-x: hidden;
+}
+
+/* In source and split modes the editable pre is itself the scroll container. */
+.vditor.fullscreen-editor .vditor-sv.vditor-reset {
+  display: block;
 }
 
 /* Long text mode - increased spacing */

@@ -114,8 +114,8 @@ export class PromiseState<T extends (...args: any[]) => Promise<any>, U = Return
   async call(...args: Parameters<T>): Promise<Awaited<U> | undefined> {
     const toast = RootStore.Get(ToastPlugin);
     const base = RootStore.Get(BaseStore);
+    if (this.loadingLock && this.loading.value) return;
     try {
-      if (this.loadingLock && this.loading.value == true) return;
       this.loading.setValue(true);
       const res = await this.function.apply(this.context, args);
       this.setValue(res);
@@ -152,7 +152,14 @@ export class PromiseState<T extends (...args: any[]) => Promise<any>, U = Return
 
 
 export const PageSize = new StorageState<number>({ key: "pageSize", value: 30, default: 30 })
-export class PromisePageState<T extends (...args: any) => Promise<any>, U = ReturnType<T>> {
+// Local rows can be displayed alongside a page without counting toward its limit.
+export class PageWithLocalRows<T> {
+  constructor(readonly items: T[], readonly serverCount: number) {}
+}
+
+type PageItems<T> = T extends PageWithLocalRows<infer Item> ? Item[] : T;
+
+export class PromisePageState<T extends (...args: any) => Promise<any>, U = PageItems<Awaited<ReturnType<T>>>> {
   page: number = 1;
   size = PageSize
   sid = "PromisePageState";
@@ -183,7 +190,7 @@ export class PromisePageState<T extends (...args: any) => Promise<any>, U = Retu
   successMsg: string = "";
   errMsg: string = "";
 
-  loadingLock = true;
+  private requestId = 0;
 
   toJSON() {
     return {
@@ -208,55 +215,42 @@ export class PromisePageState<T extends (...args: any) => Promise<any>, U = Retu
     this.value = _val;
   }
 
-  private async call(...args: Parameters<T>): Promise<Awaited<U> | undefined> {
+  private async call(page: number, ...args: Parameters<T>): Promise<Awaited<U> | undefined> {
     const toast = RootStore.Get(ToastPlugin);
     const base = RootStore.Get(BaseStore);
-
+    const requestId = ++this.requestId;
+    const size = Number(this.size.value);
+    this.loading.setValue(true);
     try {
-      if (this.loadingLock && this.loading.value == true) {
-        console.warn('loadingLock', this.loading.value);
-        return
-      };
-      this.loading.setValue(true);
-      if (args?.[0]) {
-        Object.assign(args?.[0], { page: this.page, size: Number(this.size.value) })
-      } else {
-        args[0] = { page: this.page, size: Number(this.size.value) }
-      }
-      if (this.isLoadAll) return this.value
-      const res = await this.function.apply(this.context, args);
+      args[0] = { ...args[0], page, size };
+      const result = await this.function.apply(this.context, args);
+      // A refresh owns the list even if the preceding request finishes later.
+      if (requestId !== this.requestId) return;
+      const res = result instanceof PageWithLocalRows ? result.items : result;
       if (!Array.isArray(res)) throw new Error("PromisePageState function must return array")
+      this.page = page;
       if (res.length == 0) {
         this.isLoadAll = true
-        if (this.page == 1) {
+        if (page === 1) {
           this.setValue(null);
         }
         //@ts-ignore
         return this.value
       }
-      if (res.length == Number(this.size.value)) {
-        if (this.page == 1) {
-          this.setValue(res);
-        } else {
-          //@ts-ignore
-          // Fix: Deduplicate items when concatenating pages to avoid duplicate display
-          const existingMap = new Map(this.value!.map(item => [item.id, item]));
-          res.forEach(item => {
-            if (!existingMap.has(item.id)) {
-              existingMap.set(item.id, item);
-            }
-          });
-          this.setValue(Array.from(existingMap.values()));
-        }
+      const pageLength = result instanceof PageWithLocalRows ? result.serverCount : res.length;
+      this.isLoadAll = pageLength !== size;
+      if (page === 1) {
+        this.setValue(res);
       } else {
-        if (this.page == 1) {
-          this.setValue(res);
-          this.isLoadAll = true
-        } else {
-          //@ts-ignore
-          this.setValue(this.value!.concat(res));
-          this.isLoadAll = true
-        }
+        const existing = Array.isArray(this.value) ? this.value : [];
+        const seen = new Set(existing.map(item => item.id));
+        const additions = res.filter(item => {
+          if (item.id == null) return true;
+          if (seen.has(item.id)) return false;
+          seen.add(item.id);
+          return true;
+        });
+        this.setValue([...existing, ...additions]);
       }
 
       if (this.autoAlert && this.successMsg && res) {
@@ -264,6 +258,7 @@ export class PromisePageState<T extends (...args: any) => Promise<any>, U = Retu
       }
       return this.value;
     } catch (error) {
+      if (requestId !== this.requestId) return;
       if (this.autoAlert && base.isOnline) {
         const message = error.message;
         if (message.includes("Unauthorized")) {
@@ -282,20 +277,18 @@ export class PromisePageState<T extends (...args: any) => Promise<any>, U = Retu
         throw error;
       }
     } finally {
-      this.loading.setValue(false);
+      if (requestId === this.requestId) this.loading.setValue(false);
     }
   }
 
   async resetAndCall(...args: Parameters<T>): Promise<Awaited<U> | undefined> {
     this.isLoadAll = false
-    this.page = 1
-    //@ts-ignore
-    return await this.call(...args)
+    this.page = 0;
+    return this.call(1, ...args);
   }
+
   async callNextPage(...args: Parameters<T>): Promise<Awaited<U> | undefined> {
-    if (this.loading.value) return
-    this.page++
-    //@ts-ignore
-    return await this.call(...args)
+    if (this.loading.value || this.isLoadAll) return;
+    return this.call(this.page + 1, ...args);
   }
 }

@@ -32,7 +32,7 @@ const bundle = await build({
   },
   bundle: true, write: false, globalName: 'testApp',
 });
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
 try {
   const page = await browser.newPage();
   await page.route('**/*', route => {
@@ -93,6 +93,20 @@ try {
           dirs.push(paragraphs.map(el => getComputedStyle(el).direction));
           if (getComputedStyle(root.querySelector('code')).direction !== 'ltr') throw Error('Code should remain LTR');
           if (!root.querySelector('li input[type=checkbox]')) throw Error('Task checkbox missing');
+        }
+      }
+      if (mode === 'sv') {
+        const container = document.getElementById('editor');
+        container.classList.add('fullscreen-editor');
+        container.style.height = '300px';
+        editor.setValue('שלום Blinko\n\n'.repeat(100));
+        for (const preview of ['block', 'none']) {
+          container.querySelector('.vditor-preview').style.display = preview;
+          if (getComputedStyle(root).overflowY !== 'auto' || root.scrollHeight <= root.clientHeight) {
+            throw Error('Fullscreen source must scroll with preview ' + preview);
+          }
+          root.scrollTop = 50;
+          if (!root.scrollTop) throw Error('Source did not scroll');
         }
       }
       editor.destroy();

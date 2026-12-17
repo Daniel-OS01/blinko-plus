@@ -91,7 +91,7 @@ export const TagListPanel = observer(() => {
   useEffect(() => { }, [blinko.noteListFilterConfig.tagId])
   return (
     <>
-      <div className="ml-2 my-2 text-xs font-bold text-primary">{t('total-tags')}</div>
+      <div className="ms-2 my-2 text-xs font-bold text-primary">{t('total-tags')}</div>
       <TreeView
         className="mb-4"
         data={flattenTree({
@@ -112,45 +112,37 @@ export const TagListPanel = observer(() => {
           level,
           handleSelect,
         }) => (
-          <div {...getNodeProps()} style={{ paddingLeft: 20 * (level - 1) + 6 }} >
+          <div {...getNodeProps()} style={{ paddingInlineStart: 20 * (level - 1) + 6 }} >
             <div className={`${SideBarItem}relative group ${(isSelected(element.id)) ? '!bg-primary !text-primary-foreground' : ''}`}
               onClick={e => {
                 //@ts-ignore
                 base.currentRouter = blinko.allTagRouter
-                blinko.updateTagFilter(Number(element.id))
                 navigate('/?path=all&tagId=' + element.id, { replace: true })
+                // Leave branches open so touch users can still reach nested tags.
+                if (!isPc && !isBranch) eventBus.emit('close-sidebar')
               }}
             >
-              {isBranch ? (
-                <div className="flex items-center justify-center h-[24px]">
-                  <div className="flex items-center justify-center group-hover:opacity-100 opacity-0 w-0 h-0 group-hover:w-[24px] group-hover:h-[24px] !transition-all" >
-                    {isExpanded ?
-                      <Icon icon="gravity-ui:caret-down" className="!transition-all" width="20" height="20" />
-                      : <Icon icon="gravity-ui:caret-right" className="!transition-all" width="20" height="20" />
-                    }
-                  </div>
-                  <div className="group-hover:opacity-0 opacity-100 w-[24px] group-hover:w-0 !transition-all">
-                    {
-                      element.metadata?.icon ? <Emoji icon={element.metadata?.icon as string} />
-                        : <Icon icon="mingcute:hashtag-line" width="20" height="20" />
-                    }
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <Emoji icon={element.metadata?.icon as string} />
-                </div>
-              )}
+              <div className="flex shrink-0 items-center gap-1">
+                {isBranch && (
+                  <Icon
+                    icon={isExpanded ? "gravity-ui:caret-down" : "gravity-ui:caret-right"}
+                    className={isExpanded ? "" : "rtl:rotate-180"}
+                    width="20"
+                    height="20"
+                  />
+                )}
+                {(!isBranch || element.metadata?.icon) && <Emoji icon={element.metadata?.icon as string} />}
+              </div>
 
               <div className="truncate overflow-hidden whitespace-nowrap" title={element.name}>
                 {element.name}
                 {isBranch && element.children?.length > 0 && (
-                  <span className="ml-1 text-xs opacity-60">({element.children.length})</span>
+                  <span className="ms-1 text-xs opacity-60">({element.children.length})</span>
                 )}
               </div>
               <Dropdown>
                 <DropdownTrigger>
-                  <div className="ml-auto group-hover:opacity-100 opacity-0 !transition-all group-hover:translate-x-0 translate-x-2">
+                  <div className="ms-auto group-hover:opacity-100 opacity-0 !transition-all group-hover:translate-x-0 translate-x-2">
                     <Icon icon="ri:more-fill" width="20" height="20" />
                   </div>
                 </DropdownTrigger>

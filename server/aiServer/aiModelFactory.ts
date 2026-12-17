@@ -132,8 +132,7 @@ export class AiModelFactory {
         return { ...i, score: filteredResults.find((t) => Number(t.metadata?.id) == i.id)?.score ?? 0 };
       }) ?? [];
 
-    let aiContext = notes.map((i) => i.content + '\n') || '';
-    return { notes, aiContext: aiContext };
+    return { notes };
   }
 
   static async rebuildVectorIndex({ vectorStore, isDelete = false }: { vectorStore: LibSQLVector; isDelete?: boolean }) {

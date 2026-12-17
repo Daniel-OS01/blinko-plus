@@ -63,9 +63,17 @@ const Table = ({ children }: { children: React.ReactNode }) => {
   return <div className="table-container">{children}</div>;
 };
 
-export const MarkdownRender = observer(({ content = '', onChange, isShareMode, largeSpacing = false }: { content?: string, onChange?: (newContent: string) => void, isShareMode?: boolean, largeSpacing?: boolean }) => {
+export const MarkdownRender = observer(({ content = '', onChange, isShareMode, largeSpacing = false, onInlineImages }: {
+  onInlineImages?: (paths: Set<string>) => void,
+  content?: string, onChange?: (newContent: string) => void, isShareMode?: boolean, largeSpacing?: boolean }) => {
   const { theme } = useTheme()
   const contentRef = useTextDirection(RootStore.Get(BaseStore).textDirection.value);
+  React.useLayoutEffect(() => {
+    if (!onInlineImages || !contentRef.current) return;
+    // Read rendered images so links, escaped syntax and fenced examples stay in the gallery.
+    const images = contentRef.current.querySelectorAll('.markdown-image-wrapper[data-inline-src]');
+    onInlineImages(new Set(Array.from(images, image => image.getAttribute('data-inline-src') || '')));
+  }, [content, onInlineImages, contentRef]);
 
   return (
     <div className={`markdown-body ${largeSpacing ? 'markdown-large-spacing' : ''}`}>
