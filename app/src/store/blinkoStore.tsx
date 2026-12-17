@@ -595,10 +595,6 @@ export class BlinkoStore implements Store {
     const location = useLocation();
     useEffect(() => {
       const tagId = searchParams.get('tagId');
-      if (tagId && Number(tagId) === this.noteListFilterConfig.tagId) {
-        return;
-      }
-      
       const withoutTag = searchParams.get('withoutTag');
       const withFile = searchParams.get('withFile');
       const withLink = searchParams.get('withLink');
@@ -623,27 +619,6 @@ export class BlinkoStore implements Store {
       this.curMultiSelectIds = [];
       this.isMultiSelectMode = false;
 
-      if (path == 'notes') {
-        this.noteListFilterConfig.type = NoteType.NOTE
-        this.noteOnlyList.resetAndCall({});
-      } else if (path == 'todo') {
-        this.noteListFilterConfig.type = NoteType.TODO
-        this.todoList.resetAndCall({});
-      } else if (path == 'all') {
-        this.noteListFilterConfig.type = -1
-        this.noteList.resetAndCall({});
-      } else if (path == 'archived') {
-        this.noteListFilterConfig.type = -1
-        this.noteListFilterConfig.isArchived = true
-        this.archivedList.resetAndCall({});
-      } else if (path == 'trash') {
-        this.noteListFilterConfig.type = -1
-        this.noteListFilterConfig.isRecycle = true
-        this.trashList.resetAndCall({});
-      } else {
-        this.blinkoList.resetAndCall({});
-      }
-
       if (tagId) {
         this.noteListFilterConfig.tagId = Number(tagId) as number
       }
@@ -663,6 +638,27 @@ export class BlinkoStore implements Store {
         this.searchText = searchText as string;
       } else {
         this.searchText = '';
+      }
+
+      if (path == 'notes') {
+        this.noteListFilterConfig.type = NoteType.NOTE
+        this.noteOnlyList.resetAndCall({});
+      } else if (path == 'todo') {
+        this.noteListFilterConfig.type = NoteType.TODO
+        this.todoList.resetAndCall({});
+      } else if (path == 'all') {
+        this.noteListFilterConfig.type = -1
+        this.noteList.resetAndCall({});
+      } else if (path == 'archived') {
+        this.noteListFilterConfig.type = -1
+        this.noteListFilterConfig.isArchived = true
+        this.archivedList.resetAndCall({});
+      } else if (path == 'trash') {
+        this.noteListFilterConfig.type = -1
+        this.noteListFilterConfig.isRecycle = true
+        this.trashList.resetAndCall({});
+      } else {
+        this.blinkoList.resetAndCall({});
       }
     }, [this.forceQuery, location.pathname, searchParams])
   }
@@ -684,11 +680,5 @@ export class BlinkoStore implements Store {
   removeCreateAttachments(file: { name: string, }) {
     this.createAttachmentsStorage.removeByFind(f => f.name === file.name);
     this.updateTicker++;
-  }
-
-  updateTagFilter(tagId: number) {
-    this.noteListFilterConfig.tagId = tagId;
-    this.noteListFilterConfig.type = -1
-    this.noteList.resetAndCall({});
   }
 }

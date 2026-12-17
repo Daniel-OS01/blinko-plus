@@ -32,7 +32,7 @@ const bundle = await build({
   },
   bundle: true, write: false, globalName: 'testApp',
 });
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
 try {
   const page = await browser.newPage();
   await page.route('**/*', route => {

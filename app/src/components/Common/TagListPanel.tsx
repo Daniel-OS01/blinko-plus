@@ -117,7 +117,6 @@ export const TagListPanel = observer(() => {
               onClick={e => {
                 //@ts-ignore
                 base.currentRouter = blinko.allTagRouter
-                blinko.updateTagFilter(Number(element.id))
                 navigate('/?path=all&tagId=' + element.id, { replace: true })
                 // Leave branches open so touch users can still reach nested tags.
                 if (!isPc && !isBranch) eventBus.emit('close-sidebar')

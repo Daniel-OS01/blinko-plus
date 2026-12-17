@@ -19,7 +19,7 @@ const bundle = await build({
   },
   jsx: 'automatic', tsconfig: 'app/tsconfig.json', bundle: true, write: false, globalName: 'fixture',
 });
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
 try {
   const page = await browser.newPage();
   await page.setContent('<div id="root"></div>');

@@ -3,6 +3,10 @@ import { mock } from 'bun:test';
 import assert from 'node:assert/strict';
 
 const queries = [];
+const params = new URLSearchParams('path=all&tagId=42&searchText=שלום&withFile=1');
+mock.module('react-router-dom', () => ({ useSearchParams: () => [params], useLocation: () => ({ pathname: '/' }) }));
+mock.module('react', () => ({ useEffect: effect => effect() }));
+let pending;
 globalThis.localStorage = { getItem: () => null };
 globalThis.window = { location: { search: '?path=all' }, localStorage };
 mock.module('../src/store/root', () => ({ RootStore: { Get: () => ({ isOnline: true }) } }));
@@ -16,6 +20,7 @@ mock.module('../src/lib/blinkoEndpoint', () => ({ getBlinkoEndpoint: () => '', i
 mock.module('../src/lib/trpc', () => ({
   api: { notes: { list: { mutate: async query => {
     queries.push(query);
+    if (pending) return pending.promise;
     return query.page === 1 ? [{ id: 1 }, { id: 2 }] : [{ id: 3 }];
   } } } },
 }));
@@ -23,9 +28,11 @@ mock.module('../src/lib/trpc', () => ({
 const { BlinkoStore } = await import('../src/store/blinkoStore');
 const store = new BlinkoStore();
 store.noteList.size.value = 2;
-store.noteListFilterConfig.tagId = 42;
-store.searchText = 'שלום';
-await store.noteList.resetAndCall({});
+store.useQuery();
+await Bun.sleep(0);
+assert.equal(queries[0].withFile, true);
+assert.equal(queries[0].tagId, 42);
+assert.equal(queries[0].searchText, 'שלום');
 await Promise.all([store.onBottom(), store.onBottom()]);
 assert.deepEqual(store.noteList.value.map(note => note.id), [1, 2, 3]);
 await store.onBottom();
@@ -36,4 +43,35 @@ assert.deepEqual(queries.map(q => [q.page, q.tagId, q.searchText]), [
   [2, 42, 'שלום'],
   [1, 42, 'שלום'],
 ]);
-console.log('All Notes pagination, filtering, last page and refresh passed');
+
+const ids = () => store.noteList.value.map(note => note.id);
+const oldPage = pending = Promise.withResolvers();
+const stale = store.onBottom();
+const fresh = pending = Promise.withResolvers();
+const refresh = store.noteList.resetAndCall({});
+oldPage.resolve([{ id: 3 }]);
+await stale;
+assert.equal(store.noteList.isLoading, true);
+assert.deepEqual(ids(), [1, 2]);
+fresh.resolve([{ id: 5 }, { id: 6 }]);
+await refresh;
+assert.deepEqual(ids(), [5, 6]);
+
+store.noteList.autoAlert = false;
+pending = Promise.withResolvers();
+const failed = store.onBottom();
+pending.reject(new Error('offline'));
+await assert.rejects(failed, /offline/);
+assert.equal(store.noteList.page, 1);
+pending = undefined;
+await store.onBottom();
+assert.deepEqual(queries.slice(-3).map(q => q.page), [1, 2, 2]);
+assert.deepEqual(ids(), [5, 6, 3]);
+
+params.set('searchText', 'updated');
+params.set('path', 'archived');
+store.useQuery();
+await Bun.sleep(0);
+assert.equal(queries.at(-1).isArchived, true);
+assert.equal(queries.at(-1).searchText, 'updated');
+console.log('Pagination, URL filters, refresh ownership and retry passed');
