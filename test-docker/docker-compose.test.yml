@@ -39,6 +39,12 @@ services:
       context: ..
       dockerfile: dockerfile
     container_name: blinko-test
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1111/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
     depends_on:
       postgres:
         condition: service_healthy
