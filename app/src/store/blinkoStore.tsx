@@ -182,7 +182,6 @@ export class BlinkoStore implements Store {
   upsertNote = new PromiseState({
     eventKey: 'upsertNote',
     function: async (params: UpsertNoteParams) => {
-      console.log("upsertNote", params)
       const {
         content = null,
         isArchived,
@@ -270,27 +269,45 @@ export class BlinkoStore implements Store {
     }
   })
 
+  private offlineSync?: Promise<void>;
+
   async syncOfflineNotes() {
     if (!this.isOnline) return;
+    if (!this.offlineSync) {
+      this.offlineSync = this.flushOfflineNotes().finally(() => {
+        this.offlineSync = undefined;
+      });
+    }
+    return this.offlineSync;
+  }
+
+  private async flushOfflineNotes() {
+    let synced = false;
 
     const offlineNotes = [...this.offlineNotes];
     for (const note of offlineNotes) {
+      if (!this.isOnline) break;
       if (note.pendingSync) {
         try {
           const { id, isOffline, pendingSync, references, ...noteData } = note;
           const onlineNote: UpsertNoteParams = {
             ...noteData,
             references: references.map(ref => ref.toNoteId),
-            showToast: false
+            showToast: false,
+            refresh: false
           };
-          await this.upsertNote.call(onlineNote);
-          this.removeOfflineNote(id);
+          const result = await this.upsertNote.call(onlineNote);
+          // A skipped or failed upsert returns undefined. Keep that draft for retry.
+          if (result) {
+            this.removeOfflineNote(id);
+            synced = true;
+          }
         } catch (error) {
           console.error('Failed to sync offline note:', error);
         }
       }
     }
-    this.updateTicker++;
+    if (synced) this.updateTicker++;
   }
 
   blinkoList = new PromisePageState({

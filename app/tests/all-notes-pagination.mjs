@@ -3,22 +3,28 @@ import { mock } from 'bun:test';
 import assert from 'node:assert/strict';
 
 const queries = [];
+const upserts = [];
+const firstDraft = Promise.withResolvers();
 const params = new URLSearchParams('path=all&tagId=42&searchText=שלום&withFile=1');
 mock.module('react-router-dom', () => ({ useSearchParams: () => [params], useLocation: () => ({ pathname: '/' }) }));
 mock.module('react', () => ({ useEffect: effect => effect() }));
 let pending;
-globalThis.localStorage = { getItem: () => null };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.window = { location: { search: '?path=all' }, localStorage };
 mock.module('../src/store/root', () => ({ RootStore: { Get: () => ({ isOnline: true }) } }));
 mock.module('../src/store/module/Toast/Toast', () => ({ ToastPlugin: class {} }));
 mock.module('../src/store/baseStore', () => ({ BaseStore: class {} }));
 mock.module('../src/store/user', () => ({ UserStore: class {} }));
-mock.module('../src/lib/event', () => ({ eventBus: { on() {} } }));
+mock.module('../src/lib/event', () => ({ eventBus: { on() {}, emit() {} } }));
 mock.module('../src/lib/helper', () => ({ helper: {} }));
 mock.module('../src/lib/i18n', () => ({ default: { t: key => key } }));
 mock.module('../src/lib/blinkoEndpoint', () => ({ getBlinkoEndpoint: () => '', isTauriAndEndpointUndefined: () => false }));
 mock.module('../src/lib/trpc', () => ({
-  api: { notes: { list: { mutate: async query => {
+  api: { notes: { upsert: { mutate: async note => {
+    upserts.push(note.content);
+    if (upserts.length === 1) await firstDraft.promise;
+    return { id: upserts.length };
+  } }, list: { mutate: async query => {
     queries.push(query);
     if (pending) return pending.promise;
     return query.page === 1 ? [{ id: 1 }, { id: 2 }] : [{ id: 3 }];
@@ -74,4 +80,32 @@ store.useQuery();
 await Bun.sleep(0);
 assert.equal(queries.at(-1).isArchived, true);
 assert.equal(queries.at(-1).searchText, 'updated');
-console.log('Pagination, URL filters, refresh ownership and retry passed');
+for (const id of [11, 12]) {
+  store.offlineNoteStorage.push({ id, content: String(id), pendingSync: true, references: [] });
+}
+// A refresh during a manual save must leave both drafts and the save lock intact.
+store.upsertNote.loading.setValue(true);
+await store.syncOfflineNotes();
+assert.equal(store.upsertNote.loading.value, true);
+assert.deepEqual(upserts, []);
+assert.equal(store.offlineNotes.length, 2);
+store.upsertNote.loading.setValue(false);
+
+const firstRefresh = store.noteList.resetAndCall({});
+await Bun.sleep(0);
+const secondRefresh = store.noteList.resetAndCall({});
+await Bun.sleep(0);
+assert.deepEqual(upserts, ['11']);
+assert.equal(store.offlineNotes.length, 2);
+firstDraft.resolve();
+await Promise.all([firstRefresh, secondRefresh]);
+assert.deepEqual(upserts, ['11', '12']);
+assert.equal(store.offlineNotes.length, 0);
+
+await store.noteList.resetAndCall({});
+pending = Promise.withResolvers();
+pending.resolve([{ id: 2 }]);
+await store.noteList.callNextPage({});
+assert.deepEqual(ids(), [1, 2]);
+assert.equal(store.noteList.isLoadAll, true);
+console.log('Pagination, URL filters, refresh ownership, retry, offline sync and deduplication passed');
