@@ -152,7 +152,14 @@ export class PromiseState<T extends (...args: any[]) => Promise<any>, U = Return
 
 
 export const PageSize = new StorageState<number>({ key: "pageSize", value: 30, default: 30 })
-export class PromisePageState<T extends (...args: any) => Promise<any>, U = ReturnType<T>> {
+// Local rows can be displayed alongside a page without counting toward its limit.
+export class PageWithLocalRows<T> {
+  constructor(readonly items: T[], readonly serverCount: number) {}
+}
+
+type PageItems<T> = T extends PageWithLocalRows<infer Item> ? Item[] : T;
+
+export class PromisePageState<T extends (...args: any) => Promise<any>, U = PageItems<Awaited<ReturnType<T>>>> {
   page: number = 1;
   size = PageSize
   sid = "PromisePageState";
@@ -216,9 +223,10 @@ export class PromisePageState<T extends (...args: any) => Promise<any>, U = Retu
     this.loading.setValue(true);
     try {
       args[0] = { ...args[0], page, size };
-      const res = await this.function.apply(this.context, args);
+      const result = await this.function.apply(this.context, args);
       // A refresh owns the list even if the preceding request finishes later.
       if (requestId !== this.requestId) return;
+      const res = result instanceof PageWithLocalRows ? result.items : result;
       if (!Array.isArray(res)) throw new Error("PromisePageState function must return array")
       this.page = page;
       if (res.length == 0) {
@@ -229,7 +237,8 @@ export class PromisePageState<T extends (...args: any) => Promise<any>, U = Retu
         //@ts-ignore
         return this.value
       }
-      this.isLoadAll = res.length !== size;
+      const pageLength = result instanceof PageWithLocalRows ? result.serverCount : res.length;
+      this.isLoadAll = pageLength !== size;
       if (page === 1) {
         this.setValue(res);
       } else {

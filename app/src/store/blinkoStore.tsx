@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from 'react';
-import { PromisePageState, PromiseState } from './standard/PromiseState';
+import { PageWithLocalRows, PromisePageState, PromiseState } from './standard/PromiseState';
 import { Store } from './standard/base';
 import { helper } from '@/lib/helper';
 import { ToastPlugin } from './module/Toast/Toast';
@@ -176,7 +176,7 @@ export class BlinkoStore implements Store {
       return mergedNotes.slice(start, end);
     }
 
-    return mergedNotes;
+    return new PageWithLocalRows(mergedNotes, notes.length);
   }
 
   upsertNote = new PromiseState({

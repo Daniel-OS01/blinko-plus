@@ -108,4 +108,23 @@ pending.resolve([{ id: 2 }]);
 await store.noteList.callNextPage({});
 assert.deepEqual(ids(), [1, 2]);
 assert.equal(store.noteList.isLoadAll, true);
+
+// A blocked sync leaves a draft visible but must not change the server page count.
+pending = undefined;
+store.offlineNoteStorage.push({ id: 13, content: 'draft', pendingSync: true, references: [] });
+store.upsertNote.loading.setValue(true);
+for (let attempt = 0; attempt < 2; attempt++) {
+  await store.noteList.resetAndCall({});
+  assert.deepEqual(ids(), [13, 1, 2]);
+  assert.equal(store.noteList.isLoadAll, false);
+  await store.noteList.callNextPage({});
+  assert.deepEqual(ids(), [13, 1, 2, 3]);
+  assert.equal(store.noteList.isLoadAll, true);
+}
+pending = Promise.withResolvers();
+pending.resolve([]);
+await store.noteList.resetAndCall({});
+assert.deepEqual(ids(), [13]);
+assert.equal(store.noteList.isLoadAll, true);
+store.upsertNote.loading.setValue(false);
 console.log('Pagination, URL filters, refresh ownership, retry, offline sync and deduplication passed');
