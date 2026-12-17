@@ -106,7 +106,7 @@ const Dialog = observer(() => {
         <div
           className="fixed inset-0 z-[2000] bg-black/50 backdrop-blur-sm"
           onClick={() => {
-            if (isDismissable) {
+            if (isDismissable && !modal.preventClose) {
               modal.close()
             }
           }}
@@ -160,9 +160,6 @@ const Dialog = observer(() => {
     <>
       <Modal
         style={{ zIndex: 2000 }}
-        onClose={() => {
-          modal.close();
-        }}
         backdrop='blur'
         isOpen={isOpen}
         size={size}

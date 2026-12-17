@@ -10,6 +10,7 @@ export class DialogStore implements Store {
   provider = () => <Provider />;
   isOpen = false;
   preventClose = false;
+  beforeClose: (() => boolean) | undefined = undefined;
   placement!: "center" | "auto" | "top" | "bottom" | "top-center" | "bottom-center";
   title = "";
   noPadding = false;
@@ -33,11 +34,14 @@ export class DialogStore implements Store {
 
 
   setData(v: Partial<DialogStore>) {
+    this.beforeClose = undefined;
     this.showOnlyContentCloseButton = false
     Object.assign(this, v);
   }
 
   close() {
+    if (this.beforeClose && !this.beforeClose()) return;
+    this.beforeClose = undefined;
     this.isOpen = false;
     this.title = "";
     this.content = "";

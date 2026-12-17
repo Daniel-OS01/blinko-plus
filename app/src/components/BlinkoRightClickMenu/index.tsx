@@ -1,3 +1,4 @@
+import { observable } from "mobx";
 import { observer } from "mobx-react-lite";
 import { BlinkoStore } from '@/store/blinkoStore';
 import { Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Button, DatePicker } from '@heroui/react';
@@ -182,13 +183,17 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
 
 export const ShowEditBlinkoModel = (size: string = '2xl', mode: 'create' | 'edit' = 'edit', initialData?: { file?: File, text?: string }) => {
   const blinko = RootStore.Get(BlinkoStore)
+  // Keep a single guard when DialogStore makes the editor props observable.
+  const canLeave = observable({ current: () => true })
   RootStore.Get(DialogStore).setData({
     size: size as any,
     isOpen: true,
     onlyContent: true,
-    isDismissable: false,
+    isDismissable: mode === 'edit',
+    beforeClose: () => canLeave.current(),
     showOnlyContentCloseButton: true,
-    content: <BlinkoEditor isInDialog mode={mode} initialData={initialData} key={`editor-key-${mode}`} onSended={() => {
+    content: <BlinkoEditor isInDialog canLeave={canLeave} mode={mode} initialData={initialData} key={`editor-key-${mode}`} onSended={() => {
+      canLeave.current = () => true
       RootStore.Get(DialogStore).close()
       blinko.isCreateMode = false
     }} />
