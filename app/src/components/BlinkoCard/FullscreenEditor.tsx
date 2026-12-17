@@ -48,12 +48,18 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
 
   // Switch to edit mode
   const handleSwitchToEdit = () => {
+    if (!note || readOnly) return;
+    // A reference dialog may have selected another note since preview opened.
+    blinko.curSelectedNote = _.cloneDeep(note);
     setEditorMode('edit');
   };
 
   // Switch back to preview mode
   const handleSwitchToPreview = () => {
-    if (canLeave.current()) setEditorMode('preview');
+    if (!note || !canLeave.current()) return;
+    const draft = blinko.editContentStorage.list?.find(item => item.id === note.id);
+    if (draft) setNote({ ...note, content: draft.content });
+    setEditorMode('preview');
   };
   
 
@@ -85,11 +91,20 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
   useEffect(() => {
     let active = true;
     const open = async () => {
-      const detail = blinkoItem.id ? await blinko.noteDetail.call({ id: blinkoItem.id }) : undefined;
+      const detail = blinkoItem.id
+        ? await blinko.noteDetail.call({ id: blinkoItem.id }).catch(() => {
+          console.warn('Article detail unavailable. Showing cached preview.');
+          return undefined;
+        })
+        : undefined;
       if (!active) return;
-      const source = detail && detail.id === blinkoItem.id ? detail : blinkoItem;
-      blinko.curSelectedNote = _.cloneDeep(source);
-      setNote(source);
+      // A failed fetch cannot establish edit access. Keep the cached preview available.
+      if (!detail || detail.id !== blinkoItem.id) {
+        setNote({ ...blinkoItem, canEdit: false });
+        return;
+      }
+      blinko.curSelectedNote = _.cloneDeep(detail);
+      setNote(detail);
     };
     void open();
     return () => { active = false; };
@@ -122,7 +137,7 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
       if (mobileHeader) mobileHeader.style.display = '';
       if (bottomBar) bottomBar.style.display = '';
     };
-  }, [onClose, editorMode]);
+  }, [onClose, editorMode, note]);
 
   // Determine max width based on view mode
   const maxWidth = viewMode === 'sv' ? '1200px' : '1000px';
@@ -229,6 +244,12 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
                   setNote({ ...note, content: newContent });
                   if (blinko.curSelectedNote?.id === note.id && blinko.curSelectedNote) {
                     blinko.curSelectedNote.content = newContent;
+                  }
+                  const draft = blinko.editContentStorage.list?.find(item => item.id === note.id);
+                  if (draft) {
+                    draft.content = newContent;
+                    blinko.editContentStorage.save();
+                    return;
                   }
                   blinkoItem.content = newContent;
                   blinko.upsertNote.call({ id: blinkoItem.id, content: newContent, refresh: false });

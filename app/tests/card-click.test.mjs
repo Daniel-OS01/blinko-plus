@@ -25,8 +25,8 @@ test("cancelled gestures, scrolling, selection drags and repeated clicks do not 
 
 test("card text and blank space activate while controls, portals and selections stay independent", () => {
   class Target {
-    constructor(selector) { this.selector = selector; }
-    closest(selectors) { return selectors.split(",").includes(this.selector) ? this : null; }
+    constructor(selector, parent) { this.selector = selector; this.parent = parent; }
+    closest(selectors) { return selectors.split(",").includes(this.selector) ? this : this.parent?.closest(selectors) ?? null; }
   }
   const previous = { window: globalThis.window, Element: globalThis.Element };
   let selected = false;
@@ -42,6 +42,7 @@ test("card text and blank space activate while controls, portals and selections 
     expect(activate(portal)).toBe(false);
     for (const selector of ["a", "button", ".blinko-tag", "[role=menu]", "[data-card-control]", "input"]) {
       expect(activate(new Target(selector))).toBe(false);
+      expect(activate(new Target("p", new Target(selector)))).toBe(false);
     }
     selected = true;
     expect(activate(new Target("p"))).toBe(false);

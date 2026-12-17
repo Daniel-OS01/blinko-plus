@@ -18,6 +18,9 @@ function matches(row: any, where: any): boolean {
 }
 const db: any = {
   notes: {
+    findMany: async ({ where, include }: any) => notes.filter(note => matches(note, where)).map(note => ({
+      ...note, internalShares: include.internalShares ? shares.filter(share => share.noteId === note.id) : undefined,
+    })),
     findFirst: async ({ where, include }: any) => {
       const note = notes.find(note => matches(note, where));
       if (!note || !include?.internalShares) return note ?? null;
@@ -169,7 +172,7 @@ test('concurrent movement of a still-owned upload fails the original binding che
   expect(files[0].accountId).toBe(1);
 });
 
-test("detail reports edit access for the caller without exposing other shares", async () => {
+test("list and detail report caller edit access and detail hides other shares", async () => {
   const detail = {
     type: 0, isArchived: false, isRecycle: false, isShare: false, isTop: false, isReviewed: false,
     sharePassword: '', createdAt: new Date(), updatedAt: new Date(), tags: [], attachments: [],
@@ -178,6 +181,8 @@ test("detail reports edit access for the caller without exposing other shares", 
   notes.forEach(note => Object.assign(note, detail));
   shares.push({ noteId: 20, accountId: 1, canEdit: false }, { noteId: 20, accountId: 3, canEdit: true });
   try {
+    const list = await caller().list({});
+    expect(list.map(note => [note.id, note.canEdit])).toEqual([[10, true], [20, false], [30, true]]);
     expect((await caller().detail({ id: 10 }))?.canEdit).toBe(true);
     expect((await caller().detail({ id: 30 }))?.canEdit).toBe(true);
     const readOnly = await caller().detail({ id: 20 });

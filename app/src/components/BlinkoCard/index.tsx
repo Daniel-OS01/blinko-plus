@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { observer } from "mobx-react-lite";
 import { BlinkoStore } from '@/store/blinkoStore';
 import { Card } from '@heroui/react';
@@ -44,6 +45,7 @@ interface BlinkoCardProps {
 }
 
 export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, glassEffect = false, forceBlog = false, withoutBoxShadow = false, withoutHoverAnimation = false, className, defaultExpanded = false }: BlinkoCardProps) => {
+  const { t } = useTranslation();
   const readOnly = isShareMode || blinkoItem.canEdit === false;
   const isPc = useMediaQuery('(min-width: 768px)');
   const blinko = RootStore.Get(BlinkoStore);
@@ -71,6 +73,10 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
     const start = press.current;
     press.current = null;
     if (isShareMode || !isCardClick(e, start)) return;
+    activateCard();
+  };
+
+  const activateCard = () => {
     if (blinko.isMultiSelectMode) {
       blinko.onMultiSelectNote(blinkoItem.id!);
     } else if (blinkoItem.isBlog) {
@@ -130,6 +136,11 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
               `}
             >
               <div className="w-full">
+                {!readOnly && !blinko.isMultiSelectMode && (
+                  <button type="button" className="sr-only focus:not-sr-only" onClick={activateCard}>
+                    {t('edit')} {blinkoItem.title}
+                  </button>
+                )}
                 <CardHeader blinkoItem={blinkoItem} blinko={blinko} isShareMode={readOnly} isExpanded={defaultExpanded} account={account} />
 
                 {blinkoItem.isBlog && (

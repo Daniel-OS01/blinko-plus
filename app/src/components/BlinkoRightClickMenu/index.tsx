@@ -183,7 +183,8 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
 
 export const ShowEditBlinkoModel = (size: string = '2xl', mode: 'create' | 'edit' = 'edit', initialData?: { file?: File, text?: string }) => {
   const blinko = RootStore.Get(BlinkoStore)
-  // Keep a single guard when DialogStore makes the editor props observable.
+  // Pre-wrap once per dialog. MobX can otherwise proxy a plain ref in the
+  // stored props, leaving beforeClose reading a different object than the editor writes.
   const canLeave = observable({ current: () => true })
   RootStore.Get(DialogStore).setData({
     size: size as any,
