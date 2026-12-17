@@ -95,6 +95,20 @@ try {
           if (!root.querySelector('li input[type=checkbox]')) throw Error('Task checkbox missing');
         }
       }
+      if (mode === 'sv') {
+        const container = document.getElementById('editor');
+        container.classList.add('fullscreen-editor');
+        container.style.height = '300px';
+        editor.setValue('שלום Blinko\n\n'.repeat(100));
+        for (const preview of ['block', 'none']) {
+          container.querySelector('.vditor-preview').style.display = preview;
+          if (getComputedStyle(root).overflowY !== 'auto' || root.scrollHeight <= root.clientHeight) {
+            throw Error('Fullscreen source must scroll with preview ' + preview);
+          }
+          root.scrollTop = 50;
+          if (!root.scrollTop) throw Error('Source did not scroll');
+        }
+      }
       editor.destroy();
       return dirs;
     }, mode);

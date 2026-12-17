@@ -17,7 +17,7 @@ export const ImageWrapper = ({ src = '', width, height, alt }: ImageWrapperProps
   const imageUrl = getBlinkoFileUrl(src, { token: RootStore.Get(UserStore).tokenData.value?.token });
   
   return (
-    <div className='markdown-image-wrapper w-full'>
+    <div className='markdown-image-wrapper w-full' data-inline-src={src}>
       <PhotoProvider>
         <PhotoView src={imageUrl} >
           <Image src={imageUrl} {...props}

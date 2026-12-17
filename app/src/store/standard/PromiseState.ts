@@ -293,7 +293,7 @@ export class PromisePageState<T extends (...args: any) => Promise<any>, U = Retu
     return await this.call(...args)
   }
   async callNextPage(...args: Parameters<T>): Promise<Awaited<U> | undefined> {
-    if (this.loading.value) return
+    if (this.loading.value || this.isLoadAll) return
     this.page++
     //@ts-ignore
     return await this.call(...args)

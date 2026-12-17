@@ -159,7 +159,7 @@ export const FullscreenEditor = observer(({ blinkoItem, isOpen, onClose }: Fulls
 
   const editorContent = (
     <div 
-      className="fixed inset-0 z-[9999] bg-background overflow-hidden"
+      className="fixed inset-0 z-50 bg-background overflow-hidden"
       onPointerDownCapture={(e) => {
         // Only stop propagation if event is not from editor container (to prevent drag on background)
         // Allow events from editor container to work normally

@@ -236,7 +236,7 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
       <Card
         shadow='none'
         className={`${showTopToolbar ? 'h-full flex flex-col flex-1 min-h-0' : 'p-2'} relative ${withoutOutline ? '' : 'border-2 border-border'} !transition-all ${showTopToolbar ? 'overflow-hidden' : 'overflow-visible'} 
-        ${store.isFullscreen ? 'fixed inset-0 z-[9999] m-0 rounded-none border-none bg-background' : ''}`}
+        ${store.isFullscreen ? 'fixed inset-0 z-50 m-0 rounded-none border-none bg-background' : ''}`}
         ref={el => {
           if (el) {
             //@ts-ignore

@@ -1,6 +1,7 @@
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { prisma } from '../prisma';
 import { AiModelFactory } from './aiModelFactory';
+import { buildRagContext } from './ragContext';
 import { ProgressResult } from '@shared/lib/types';
 import { PDFLoader } from '@langchain/community/document_loaders/fs/pdf';
 import { DocxLoader } from '@langchain/community/document_loaders/fs/docx';
@@ -266,13 +267,8 @@ export class AiService {
         .map((m) => m.content as string);
       const cleanedConversations = conversations.filter((m) => m.role !== 'system');
 
-      let ragNote: any[] = [];
-      let ragNoteString = '';
-      if (withRAG) {
-        let { notes, aiContext } = await AiModelFactory.queryVector(question, Number(ctx.id));
-        ragNote = notes;
-        ragNoteString = `This is the note content ${ragNote.map((i) => i.content).join('\n')} ${aiContext}`;
-      }
+      const matches = withRAG ? (await AiModelFactory.queryVector(question, Number(ctx.id))).notes : [];
+      const { notes: ragNote, context: ragNoteString } = buildRagContext(matches);
 
       const contextParts = [
         ...historySystem,

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { helper } from '@/lib/helper';
 import { MarkdownRender } from '@/components/Common/MarkdownRender';
 import { FilesAttachmentRender } from "../Common/AttachmentRender";
 import { Note } from '@shared/lib/types';
@@ -13,10 +15,17 @@ interface NoteContentProps {
 }
 
 export const NoteContent = observer(({ blinkoItem, blinko, isExpanded, isShareMode }: NoteContentProps) => {
+  const [inlineImages, setInlineImages] = useState<Set<string>>();
+  const attachments = blinkoItem.attachments ?? [];
+  const gallery = inlineImages?.size
+    ? attachments.filter(file => !inlineImages.has(file.path) || helper.getFileType(file.type, file.name) !== 'image')
+    : attachments;
+
   return (
     <>
       <MarkdownRender
         content={blinkoItem.content}
+        onInlineImages={attachments.length ? setInlineImages : undefined}
         onChange={(newContent) => {
           if (isShareMode) return;
           blinkoItem.content = newContent
@@ -26,8 +35,8 @@ export const NoteContent = observer(({ blinkoItem, blinko, isExpanded, isShareMo
         largeSpacing={isShareMode || isExpanded}
       />
       <ReferencesContent blinkoItem={blinkoItem} className={`${isExpanded ? 'my-4' : 'my-2'}`} />
-      <div className={blinkoItem.attachments?.length != 0 ? 'my-2' : ''}>
-        <FilesAttachmentRender files={blinkoItem.attachments ?? []} preview />
+      <div className={gallery.length > 0 ? 'my-2' : ''}>
+        <FilesAttachmentRender files={gallery} preview />
       </div>
     </>
   );
