@@ -8,11 +8,8 @@ WORKDIR /app
 
 # Set Sharp environment variables to speed up ARM installation
 ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
-ENV npm_config_sharp_binary_host="https://npmmirror.com/mirrors/sharp"
-ENV npm_config_sharp_libvips_binary_host="https://npmmirror.com/mirrors/sharp-libvips"
 
 # Set Prisma environment variables to optimize installation
-ENV PRISMA_ENGINES_MIRROR="https://registry.npmmirror.com/-/binary/prisma"
 ENV PRISMA_SKIP_POSTINSTALL_GENERATE=true
 
 # Copy Project Files
@@ -26,18 +23,19 @@ RUN if [ "$USE_MIRROR" = "true" ]; then \
         echo "Using Default Mirror to Install Dependencies"; \
     fi
 
-# Pre-install Sharp for ARM architecture
-RUN if [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then \
+# Keep the mirror in scope for install hooks as well as explicit generation.
+RUN if [ "$USE_MIRROR" = "true" ]; then \
+        export PRISMA_ENGINES_MIRROR="https://registry.npmmirror.com/-/binary/prisma"; \
+    fi && \
+    if [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then \
         echo "Detected ARM architecture, installing sharp platform-specific dependencies..." && \
         mkdir -p /tmp/sharp-cache && \
         export SHARP_CACHE_DIRECTORY=/tmp/sharp-cache && \
         bun install --platform=linux --arch=arm64 sharp@0.34.1 --no-save --unsafe-perm || \
         bun install --force @img/sharp-linux-arm64 --no-save; \
-    fi
-
-# Install Dependencies and Build App
-RUN bun install --unsafe-perm
-RUN bunx prisma generate
+    fi && \
+    bun install --unsafe-perm && \
+    bunx prisma generate
 RUN bun run build:web
 RUN bun run build:seed
 
@@ -70,8 +68,6 @@ ENV DISABLE_SECURE_COOKIE=false
 ENV TRUST_PROXY=1
 # Set Sharp environment variables
 ENV SHARP_IGNORE_GLOBAL_LIBVIPS=1
-ENV npm_config_sharp_binary_host="https://npmmirror.com/mirrors/sharp"
-ENV npm_config_sharp_libvips_binary_host="https://npmmirror.com/mirrors/sharp-libvips"
 
 RUN apk add --no-cache openssl vips-dev python3 py3-setuptools make g++ gcc libc-dev linux-headers && \
     if [ "$USE_MIRROR" = "true" ]; then \
@@ -102,11 +98,10 @@ RUN if [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then \
 
 # Install runtime dependencies; legacy peer deps avoids optional peer conflicts from LangChain.
 RUN echo "Installing additional dependencies..." && \
-    npm install @node-rs/crc32 lightningcss sharp@0.34.1 prisma@5.21.1 && \
-    npm install -g prisma@5.21.1 && \
+    npm install @node-rs/crc32 lightningcss sharp@0.34.1 prisma@5.22.0 @prisma/client@5.22.0 && \
     npm install sqlite3@5.1.7 && \
     npm install --legacy-peer-deps llamaindex @langchain/community@0.3.40 && \
-    npm install @libsql/client @libsql/core && \
+    npm install --legacy-peer-deps @libsql/client @libsql/core && \
     npx prisma generate && \
     # find / -type d -name "onnxruntime-*" -exec rm -rf {} + 2>/dev/null || true && \
     # npm cache clean --force && \

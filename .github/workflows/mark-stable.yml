@@ -1,39 +1,37 @@
-name: Mark Stable Version
+name: Mark Docker image stable
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'stable tag version (such as: 1.2.3)'
+        description: Published Docker version (for example 2.8.9 or v2.8.9)
         required: true
         type: string
 
+permissions: {}
+
 jobs:
   tag-stable:
+    if: github.repository == 'Daniel-OS01/blinko-plus' && github.ref == 'refs/heads/main'
+    environment: main
     runs-on: ubuntu-latest
+    env:
+      IMAGE: daniel3252/blinko-plus
     steps:
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Create and Push Multi-arch Manifests
+      - name: Promote an existing multi-platform release
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          # Docker Hub
-          docker buildx imagetools create -t blinkospace/blinko:stable \
-            blinkospace/blinko:${{ inputs.version }}
-          
-          # GitHub Container Registry
-          docker buildx imagetools create -t ghcr.io/blinko-space/blinko:stable \
-            ghcr.io/blinko-space/blinko:${{ inputs.version }} 
+          set -euo pipefail
+          normalized_version="${VERSION#v}"
+          [[ "$normalized_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected a published release version"; exit 1; }
+          docker buildx imagetools inspect --raw "$IMAGE:$normalized_version" |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64","arm64"])'
+          docker buildx imagetools create -t "$IMAGE:stable" "$IMAGE:$normalized_version"
+          docker buildx imagetools inspect "$IMAGE:stable"

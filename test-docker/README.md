@@ -12,9 +12,11 @@ This fix moves the model fetching logic to the backend server, allowing containe
 
 ### 1. Start the test environment
 
+Compose builds Blinko Plus from this checkout so the test can run before the first Docker Hub release.
+
 ```bash
 cd test-docker
-docker-compose -f docker-compose.test.yml up -d
+docker-compose -f docker-compose.test.yml up -d --build
 ```
 
 ### 2. Wait for services to be ready
