@@ -334,7 +334,7 @@ export const PerferSetting = observer(() => {
           placeholder={t('select-a-time-format')}
           icon="mingcute:time-line"
           options={[
-            { key: "relative", label: t('relative-time-example') },
+            { key: "relative", label: t('relative-time-example', { defaultValue: dayjs().subtract(1, 'minute').fromNow() }) },
             { key: "YYYY-MM-DD", label: "2024-01-01" },
             { key: "YYYY-MM-DD HH:mm", label: "2024-01-01 15:30" },
             { key: "HH:mm", label: "15:30" },

@@ -311,6 +311,6 @@ export const getDisplayTime = (
   updatedAt: Date | string | number | undefined,
 ) => {
   const config = (RootStore.Get(BlinkoStore).config.value || {}) as Partial<GlobalConfig>;
-  const timeToShow = config.isOrderByCreateTime ? createdAt : updatedAt;
+  const timeToShow = updatedAt ?? createdAt;
   return formatTime(timeToShow, config);
 };

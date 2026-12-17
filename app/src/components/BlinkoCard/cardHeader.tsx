@@ -5,7 +5,7 @@ import { LeftCickMenu, ShowEditTimeModel } from "../BlinkoRightClickMenu";
 import { BlinkoStore } from '@/store/blinkoStore';
 import { Note, NoteType } from '@shared/lib/types';
 import { RootStore } from '@/store';
-import dayjs from '@/lib/dayjs';
+import { NoteTime } from './NoteTime';
 import { useTranslation } from 'react-i18next';
 import { _ } from '@/lib/lodash';
 import { useIsIOS } from '@/lib/hooks';
@@ -111,10 +111,7 @@ export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpande
               ShowEditTimeModel();
             }}
           >
-            {blinko.config.value?.timeFormat == 'relative'
-              ? dayjs(blinko.config.value?.isOrderByCreateTime ? blinkoItem.createdAt : blinkoItem.updatedAt).fromNow()
-              : dayjs(blinko.config.value?.isOrderByCreateTime ? blinkoItem.createdAt : blinkoItem.updatedAt).format(blinko.config.value?.timeFormat ?? 'YYYY-MM-DD HH:mm:ss')
-            }
+            <NoteTime note={blinkoItem} />
           </div>
         </Tooltip>
 

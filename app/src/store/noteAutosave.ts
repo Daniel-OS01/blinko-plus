@@ -10,10 +10,10 @@ export type Snapshot = {
 type Pending = { data: Snapshot; id?: number; token: string; attempted?: boolean; base?: string };
 type Host = {
   account(): string;
-  write(data: Snapshot & { id?: number }): Promise<{ id: number }>;
+  write(data: Snapshot & { id?: number }): Promise<{ id: number; updatedAt: Date }>;
   findCreation(token: string): Promise<number | undefined>;
   read(id: number): Promise<string | undefined>;
-  acknowledged(id: number, data: Snapshot, created: boolean, closed: boolean): void;
+  acknowledged(id: number, data: Snapshot, created: boolean, closed: boolean, updatedAt: Date): void;
   warn(key: string): void;
 };
 
@@ -179,7 +179,7 @@ class NoteWriter {
           if (raw && JSON.parse(raw).token === this.token) localStorage.removeItem(this.key);
         } catch { this.host.warn('autosave-storage-error'); }
         if (String(this.host.account()) === this.account) {
-          this.host.acknowledged(result.id, item.data, !this.originalId, this.finished);
+          this.host.acknowledged(result.id, item.data, !this.originalId, this.finished, result.updatedAt);
         }
       }
       return true;

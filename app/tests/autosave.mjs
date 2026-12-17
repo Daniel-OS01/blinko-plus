@@ -8,14 +8,14 @@ const bundle = await build({ stdin: { loader: 'tsx', resolveDir: process.cwd(), 
   import {NoteAutosaves} from './app/src/store/noteAutosave';
   import {observable} from 'mobx';
   const host = {
-    account: () => '1', warn: key => window.warning = key, acknowledged() {},
+    account: () => '1', warn: key => window.warning = key, acknowledged(id, data, created, closed, updatedAt) { window.savedTime = updatedAt; },
     read: async () => window.remote ?? 'ראשונה',
     findCreation: async () => window.found,
     write: async data => {
       window.calls.push(data);
       if (window.fail) throw Error();
       if (window.hold) await new Promise(resolve => window.release = resolve);
-      return {id:data.id ?? 55};
+      return {id:data.id ?? 55, updatedAt: new Date('2026-12-18T01:02:03Z')};
     },
   };
   window.calls = [];
@@ -73,6 +73,7 @@ try {
   assert.match(draft,/ראשונה\s+אחרונה/);
   assert.equal(await p.evaluate(() => guard.current()),true);
   assert.equal(await p.evaluate(() => calls.at(-1).content),draft);
+  assert.equal(await p.evaluate(() => savedTime.toISOString()), '2026-12-18T01:02:03.000Z');
   await p.evaluate(() => store.references.push(3));
   await p.waitForFunction(() => calls.at(-1).references.includes(3));
   await mount();

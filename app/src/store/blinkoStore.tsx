@@ -190,7 +190,7 @@ export class BlinkoStore implements Store {
       const recent = await api.notes.list.mutate({ page: 1, size: 100, type: -1, isArchived: null });
       return recent.find(note => (note.metadata as { blinkoDraftId?: string } | null)?.blinkoDraftId === token)?.id;
     },
-    acknowledged: (id, data, created, closed) => {
+    acknowledged: (id, data, created, closed, updatedAt) => {
       if (created) {
         if (closed) {
           this.noteContent = '';
@@ -208,7 +208,10 @@ export class BlinkoStore implements Store {
       if (closed) this.updateTicker++;
       for (const list of [this.blinkoList, this.noteList, this.noteOnlyList, this.todoList, this.archivedList]) {
         const card = list?.value?.find(note => note.id === id);
-        if (card) card.content = data.content;
+        if (card) {
+          card.content = data.content;
+          card.updatedAt = updatedAt;
+        }
       }
     },
     warn: key => RootStore.Get(ToastPlugin).error(i18n.t(key))
