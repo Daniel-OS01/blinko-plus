@@ -50,7 +50,7 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
     >
       {!base.isSidebarCollapsed && (
         <div
-          className={`absolute right-0 top-0 h-full w-2 cursor-col-resize z-49
+          className={`absolute end-0 top-0 h-full w-2 cursor-col-resize z-49
             ${base.isResizing ? 'bg-primary/40' : ''}`}
           onMouseDown={base.startResizing}
           onClick={(e) => e.stopPropagation()}
@@ -59,7 +59,7 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
       )}
 
       <div className={`flex items-center ${base.isSidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
-        <div className={`flex w-full ${base.isSidebarCollapsed ? 'flex-col-reverse gap-2 justify-center items-center mr-2 mb-2' : 'items-center '}`}>
+        <div className={`flex w-full ${base.isSidebarCollapsed ? 'flex-col-reverse gap-2 justify-center items-center me-2 mb-2' : 'items-center '}`}>
           {/* Mobile: Display avatar dropdown at the top */}
           <div className={`${base.isSidebarCollapsed ? 'w-full flex justify-center' : ''}`}>
             <UserAvatarDropdown onItemClick={onItemClick} collapsed={base.isSidebarCollapsed} showOverlay={isHovering} />
@@ -70,16 +70,16 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
             <Button
               isIconOnly
               variant="light"
-              className={`opacity-0 group-hover/sidebar:opacity-100 ml-auto ${!base.isSidebarCollapsed ? 'group-hover/sidebar:-translate-x-1 ' : 'opacity-100 translate-x-0'}`}
+              className={`opacity-0 group-hover/sidebar:opacity-100 ms-auto ${!base.isSidebarCollapsed ? 'group-hover/sidebar:-translate-x-1 ' : 'opacity-100 translate-x-0'}`}
               onPress={base.toggleSidebar}
             >
-              <Icon icon={base.isSidebarCollapsed ? 'mdi:chevron-right' : 'mdi:chevron-left'} width="20" height="20" />
+              <Icon className="rtl:rotate-180" icon={base.isSidebarCollapsed ? 'mdi:chevron-right' : 'mdi:chevron-left'} width="20" height="20" />
             </Button>
           ) : (
             <Button
               isIconOnly
               variant="light"
-              className="ml-auto"
+              className="ms-auto"
               onPress={() => {
                 navigate('/settings')
                 eventBus.emit('close-sidebar')
@@ -91,7 +91,7 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
         </div>
       </div>
 
-      <ScrollShadow className="-mr-[16px] mt-[-5px] h-full max-h-full pr-6 hide-scrollbar">
+      <ScrollShadow className="-me-[16px] mt-[-5px] h-full max-h-full pe-6 hide-scrollbar">
         <div className={`flex flex-col gap-1 mt-4 font-semibold ${base.isSidebarCollapsed ? 'items-center gap-4' : ''}`}>
           {base.routerList
             .filter((i) => !i.hiddenSidebar)

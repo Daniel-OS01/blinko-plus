@@ -25,13 +25,13 @@ export const ReferencesContent = ({ blinkoItem, className }: { blinkoItem: Blink
           content: <BlinkoCard blinkoItem={note!} withoutHoverAnimation />
         })
       }}>
-        <div className='text-desc text-xs ml-1 select-none flex'>
+        <div className='text-desc text-xs ms-1 select-none flex'>
           {getDisplayTime(item.toNote?.createdAt, item.toNote?.updatedAt)}
           <Tooltip content={t('reference')} delay={1000}>
-            <Icon icon="iconamoon:arrow-top-right-1" className='text-primary ml-auto' width="16" height="16" />
+            <Icon icon="iconamoon:arrow-top-right-1" className='text-primary ms-auto' width="16" height="16" />
           </Tooltip>
         </div>
-        <div className='text-default-700 text-xs font-bold ml-1 select-none line-clamp-3 '>{item.toNote?.content}</div>
+        <div className='text-default-700 text-xs font-bold ms-1 select-none line-clamp-3 '>{item.toNote?.content}</div>
       </div>
     })}
 
@@ -47,14 +47,14 @@ export const ReferencesContent = ({ blinkoItem, className }: { blinkoItem: Blink
           content: <BlinkoCard blinkoItem={note!} withoutHoverAnimation />
         })
       }}>
-        <div className='text-desc text-xs ml-1 select-none flex'>
+        <div className='text-desc text-xs ms-1 select-none flex'>
           {getDisplayTime(item.fromNote?.createdAt, item.fromNote?.updatedAt)}
           <Tooltip content={t('reference-by')} delay={1000}>
-            <Icon icon="iconamoon:arrow-top-right-1" className='text-primary ml-auto rotate-180' width="16" height="16" />
+            <Icon icon="iconamoon:arrow-top-right-1" className='text-primary ms-auto rotate-180' width="16" height="16" />
           </Tooltip>
 
         </div>
-        <div className='text-default-700 text-xs font-bold ml-1 select-none line-clamp-3 '>{item.fromNote?.content}</div>
+        <div className='text-default-700 text-xs font-bold ms-1 select-none line-clamp-3 '>{item.fromNote?.content}</div>
       </div>
     })}
   </div>

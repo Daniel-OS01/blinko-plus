@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from "react";
+import { useState, useLayoutEffect, useEffect, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { ThemeProvider } from 'next-themes';
 import { Inspector, InspectParams } from 'react-dev-inspector';
@@ -6,6 +6,8 @@ import { HeroUIProvider } from '@heroui/react';
 import './styles/github-markdown.css';
 import 'react-photo-view/dist/react-photo-view.css';
 import '@/lib/i18n';
+import { useTranslation } from 'react-i18next';
+import '@/styles/direction.css';
 import { initStore } from '@/store/init';
 import { CommonLayout } from '@/components/Layout';
 import { AppProvider } from '@/store/module/AppProvider';
@@ -13,6 +15,9 @@ import { BlinkoMultiSelectPop } from '@/components/BlinkoMultiSelectPop';
 import { BlinkoMusicPlayer } from '@/components/BlinkoMusicPlayer';
 import { LoadingPage } from '@/components/Common/LoadingPage';
 import { PluginManagerStore } from '@/store/plugin/pluginManagerStore';
+import { observer } from 'mobx-react-lite';
+import { BaseStore } from '@/store/baseStore';
+import { layoutDirection } from '@/lib/textDirection';
 import { RootStore } from '@/store';
 import { UserStore } from '@/store/user';
 import { getTokenData, setNavigate } from '@/components/Auth/auth-client';
@@ -256,6 +261,15 @@ function AppRoutes() {
 }
 
 function App() {
+  const { i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || 'en';
+  const direction = layoutDirection(RootStore.Get(BaseStore).textDirection.value, i18n.dir(locale));
+  useLayoutEffect(() => {
+    document.documentElement.dir = direction;
+  }, [direction]);
+  // HeroUI derives keyboard and popover direction from the locale script.
+  const uiLocale = direction === i18n.dir(locale) ? locale
+    : new Intl.Locale(locale, { script: direction === 'rtl' ? 'Hebr' : 'Latn' }).toString();
   initStore();
   
   // Initialize Android shortcuts handler
@@ -281,7 +295,7 @@ function App() {
         }}
       />
       <BrowserRouter>
-        <HeroUIProvider>
+        <HeroUIProvider locale={uiLocale}>
           <ThemeProvider attribute="class" enableSystem={false}>
             <AppProvider />
             <CommonLayout>
@@ -298,4 +312,4 @@ function App() {
   );
 }
 
-export default App;
+export default observer(App);

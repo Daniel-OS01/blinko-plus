@@ -22,7 +22,7 @@ export const Item = observer(({ leftContent, rightContent, type = 'row', hidden 
   } else {
     return <div className={`flex flex-row items-center py-2 ${className}`}>
       {!!leftContent && <div className={rightContent ? "font-semibold" : 'w-full'}>{leftContent}</div>}
-      {!!rightContent && <div className="ml-auto">{rightContent}</div>}
+      {!!rightContent && <div className="ms-auto">{rightContent}</div>}
     </div>
   }
 })
@@ -65,7 +65,7 @@ export const SelectDropdown = ({
           variant='flat'
           startContent={icon && <Icon icon={icon} width="20" height="20" />}
         >
-          {t(value as string) || placeholder}
+          {options.find(option => option.key === value)?.label || (value ? t(value) : placeholder)}
         </Button>
       </DropdownTrigger>
       <DropdownMenu

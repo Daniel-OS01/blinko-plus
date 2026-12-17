@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { eventBus } from '@/lib/event';
 import { EditorStore } from '../editorStore';
 import { FocusEditorFixMobile, HandleFileType } from '../editorUtils';
@@ -185,7 +185,9 @@ export const useEditorInit = (
   originReference: number[] = [],
   content: string
 ) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage
+  const draft = useRef<string | undefined>(undefined)
   const isPc = useMediaQuery('(min-width: 768px)')
   const { theme: currentTheme } = useTheme()
   const blinko = RootStore.Get(BlinkoStore)
@@ -193,6 +195,8 @@ export const useEditorInit = (
   const [searchParams] = useSearchParams()
 
   useEffect(() => {
+    const initialValue = draft.current ?? content;
+    draft.current = undefined;
     const showToolbar = store.isShowEditorToolbar(isPc)
     if (store.vditor) {
       store.vditor?.destroy();
@@ -446,7 +450,7 @@ export const useEditorInit = (
       },
       tab: '\t',
       undoDelay: 20,
-      value: content,
+      value: initialValue,
       toolbarConfig: {
         hide: !showToolbar,
       },
@@ -463,7 +467,7 @@ export const useEditorInit = (
         }
       },
       after: () => {
-        vditor.setValue(content);
+        vditor.setValue(initialValue);
         store.init({
           onChange,
           onSend,
@@ -489,13 +493,14 @@ export const useEditorInit = (
         isPc ? store.focus() : FocusEditorFixMobile()
       },
     });
-    // Clear the effect
     return () => {
+      // Vditor reads translated toolbar labels only at construction.
+      if (language !== i18n.resolvedLanguage) draft.current = store.vditor?.getValue();
       store.vditor?.destroy();
       store.vditor = null;
     };
 
-  }, [mode, blinko.config.value?.toolbarVisibility, store.viewMode, isPc]);
+  }, [mode, blinko.config.value?.toolbarVisibility, store.viewMode, isPc, language]);
 
   // Update vditor theme configuration when theme changes
   useEffect(() => {

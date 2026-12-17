@@ -528,14 +528,14 @@ ol {
   padding: 2px 1em;
   color: var(--foreground);
   background-color: var(--secondbackground);
-  border-left: .25em solid #EAB308;
+  border-inline-start: .25em solid #EAB308;
 }
 
 .markdown-body ul,
 .markdown-body ol {
   margin-top: 0;
   margin-bottom: 0;
-  padding-left: 1em;
+  padding-inline-start: 1em;
 }
 
 

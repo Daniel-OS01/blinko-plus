@@ -271,7 +271,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
       >
         <HighlightText text={note?.content?.substring(0, 60) || t('no-content')} searchTerm={store.searchQuery} />
       </div>
-      <div className="ml-auto hidden md:block" onClick={(e) => e.stopPropagation()}>
+      <div className="ms-auto hidden md:block" onClick={(e) => e.stopPropagation()}>
         <ConvertTypeButton
           blinkoItem={note}
           tooltipPlacement="right"
@@ -355,6 +355,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                 const value = e.target.value;
                 store.setSearchQuery(value);
               }}
+              dir="auto"
               autoFocus
               onKeyDown={handleKeyDown}
               startContent={
@@ -406,7 +407,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                       <div className="flex flex-col gap-1">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center">
-                            <Icon icon="hugeicons:sticky-note-02" className="h-4 w-4 mr-2 text-primary" />
+                            <Icon icon="hugeicons:sticky-note-02" className="h-4 w-4 me-2 text-primary" />
                             <h3 className="text-sm font-medium text-default-700">{t('note')}</h3>
                           </div>
                         </div>
@@ -420,7 +421,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                         <Divider className="my-2" />
                         <div className="flex items-center justify-between">
                           <div className="flex items-center">
-                            <Icon icon="mingcute:folder-line" className="h-4 w-4 mr-2 text-success" />
+                            <Icon icon="mingcute:folder-line" className="h-4 w-4 me-2 text-success" />
                             <h3 className="text-sm font-medium text-default-700">{t('resources')}</h3>
                           </div>
                         </div>
@@ -434,7 +435,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                         <Divider className="my-2" />
                         <div className="flex items-center justify-between">
                           <div className="flex items-center">
-                            <Icon icon="tabler:settings" className="mr-2 text-warning" />
+                            <Icon icon="tabler:settings" className="me-2 text-warning" />
                             <h3 className="text-sm font-medium text-default-700">{t('settings')}</h3>
                           </div>
                         </div>

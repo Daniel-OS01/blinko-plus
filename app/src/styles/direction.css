@@ -1,0 +1,26 @@
+/* Keep source code and technical fields readable in either interface direction. */
+:is(.markdown-body, .vditor) :is(pre:not(.vditor-reset), code, kbd, .katex),
+input:is([type="email"], [type="url"], [type="tel"]) {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
+:is(.markdown-body, .vditor-reset) [dir]:not([align]) {
+  text-align: start;
+}
+
+.vditor .vditor-reset :is(ul, ol) {
+  padding-inline-end: 0;
+  padding-inline-start: 1.4em;
+}
+
+/* Source mode can put several lines in a single editable block. */
+[data-text-direction="auto"] .vditor-sv,
+[data-text-direction="auto"] .vditor-sv > div {
+  unicode-bidi: plaintext;
+}
+
+html[dir="rtl"] :is([role="dialog"], [role="menu"], [role="listbox"]) .text-left {
+  text-align: start;
+}

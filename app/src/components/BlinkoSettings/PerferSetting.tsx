@@ -92,6 +92,19 @@ export const PerferSetting = observer(() => {
       }} />} />
 
     <Item
+      leftContent={t('layout-direction')}
+      rightContent={
+        <SelectDropdown
+          value={base.textDirection.value}
+          placeholder={t('text-direction')}
+          options={['auto', 'rtl', 'ltr'].map(key => ({ key, label: t('direction-' + key) }))}
+          onChange={value => {
+            if (value === 'auto' || value === 'rtl' || value === 'ltr') base.textDirection.save(value)
+          }}
+        />
+      } />
+
+    <Item
       leftContent={<>{t('default-home-page')}</>}
       rightContent={
         <SelectDropdown

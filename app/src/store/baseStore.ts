@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import type { TextDirection } from '@/lib/textDirection';
 import { Store } from './standard/base';
 import { StorageState } from './standard/StorageState';
 import { makeAutoObservable } from 'mobx';
@@ -88,7 +88,9 @@ export class BaseStore implements Store {
   }
 
   locale = new StorageState({ key: 'language', default: 'en' });
+  textDirection = new StorageState<TextDirection>({ key: 'textDirection', default: 'rtl' });
   locales = [
+    { value: 'he', label: 'עברית' },
     { value: 'en', label: 'English' },
     { value: 'zh', label: '简体中文' },
     { value: 'zh-tw', label: '繁體中文' },
@@ -109,7 +111,6 @@ export class BaseStore implements Store {
 
   changeLanugage(i18n, locale) {
     i18n.changeLanguage(locale);
-    dayjs.locale(i18n.resolvedLanguage);
     this.locale.save(locale);
   }
 
@@ -227,7 +228,8 @@ export class BaseStore implements Store {
     if (!this.isResizing || this.isSidebarCollapsed) return;
 
     e.preventDefault();
-    const newWidth = Math.max(80, Math.min(400, e.clientX));
+    const width = document.documentElement.dir === 'rtl' ? window.innerWidth - e.clientX : e.clientX;
+    const newWidth = Math.max(80, Math.min(400, width));
     this.sidebarWidth.save(newWidth);
   };
 

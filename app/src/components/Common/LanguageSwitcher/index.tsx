@@ -24,7 +24,7 @@ const LanguageSwitcher = ({ value, onChange }: LanguageSwitcherProps = {}) => {
     onChange?.(nextLocale)
   }
 
-  const currentLocale = value || baseStore.locale.value
+  const currentLocale = value || i18n.resolvedLanguage || baseStore.locale.value
   
   return (
     <Dropdown>

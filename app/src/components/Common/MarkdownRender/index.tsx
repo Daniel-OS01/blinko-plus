@@ -1,6 +1,8 @@
 import { helper } from '@/lib/helper';
 import { useTheme } from 'next-themes';
-import React, { useRef } from 'react';
+import React from 'react';
+import { BaseStore } from '@/store/baseStore';
+import { useTextDirection } from '@/lib/textDirection';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { observer } from 'mobx-react-lite';
@@ -63,7 +65,7 @@ const Table = ({ children }: { children: React.ReactNode }) => {
 
 export const MarkdownRender = observer(({ content = '', onChange, isShareMode, largeSpacing = false }: { content?: string, onChange?: (newContent: string) => void, isShareMode?: boolean, largeSpacing?: boolean }) => {
   const { theme } = useTheme()
-  const contentRef = useRef(null);
+  const contentRef = useTextDirection(RootStore.Get(BaseStore).textDirection.value);
 
   return (
     <div className={`markdown-body ${largeSpacing ? 'markdown-large-spacing' : ''}`}>

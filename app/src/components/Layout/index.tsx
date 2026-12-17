@@ -6,6 +6,7 @@ import { observer } from 'mobx-react-lite';
 import { RootStore } from '@/store';
 import { BlinkoStore } from '@/store/blinkoStore';
 import { useTranslation } from 'react-i18next';
+import { layoutDirection } from '@/lib/textDirection';
 import { BaseStore } from '@/store/baseStore';
 import { ScrollArea } from '../Common/ScrollArea';
 import { BlinkoRightClickMenu } from '@/components/BlinkoRightClickMenu';
@@ -39,7 +40,7 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
   const [isOpen, setisOpen] = useState(false);
 
   const isPc = useMediaQuery('(min-width: 768px)');
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = RootStore.Get(UserStore);
   const blinkoStore = RootStore.Get(BlinkoStore);
   const base = RootStore.Get(BaseStore);
@@ -83,7 +84,7 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
     <div className={`flex w-full h-mobile-full overflow-x-hidden`} id="outer-container">
       <AiWritePop />
 
-      <Menu style={{
+      <Menu right={layoutDirection(base.textDirection.value, i18n.dir(i18n.resolvedLanguage)) === 'rtl'} style={{
         bmMenuWrap: {
           transition: 'all .3s'
         }

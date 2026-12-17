@@ -134,7 +134,7 @@ export default function Component() {
       <div className="flex h-full w-screen items-center justify-center p-2 sm:p-4 lg:p-8">
         <div className="flex w-full max-w-sm flex-col gap-4 rounded-large glass-effect px-8 pb-10 pt-6 shadow-large">
           <p className="pb-2 text-xl font-medium flex gap-2 items-center justiy-center">
-            Login With <Image src={theme === 'light' ? '/logo-light-title.png' : '/logo-dark-title.png'} width={100} radius="none"></Image>
+            {t('login-with', { title: '' }).trim()} <Image alt="Blinko" src={theme === 'light' ? '/logo-light-title.png' : '/logo-dark-title.png'} width={100} radius="none"></Image>
           </p>
 
           {providers.length > 0 && (
@@ -169,6 +169,7 @@ export default function Component() {
           <form className="flex flex-col gap-3" onSubmit={(e) => e.preventDefault()}>
             {isTauriEnv && (
               <Input
+                dir="ltr"
                 label={t('blinko-endpoint')}
                 name="endpoint"
                 placeholder={t('enter-blinko-endpoint')}
