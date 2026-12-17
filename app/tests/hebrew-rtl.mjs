@@ -76,18 +76,20 @@ try {
   await page.addStyleTag({ path: 'app/src/styles/vditor.css' });
   await page.addStyleTag({ path: 'app/src/styles/github-markdown.css' });
   await page.addStyleTag({ path: 'app/src/styles/direction.css' });
-  for (const [title, preview, preference, expected] of [
+  for (const [title, preview, preference, titleDir, previewDir = titleDir] of [
     ['API מדריך למתחילים', 'Project notes\nכמה שורות בעברית על העבודה בגינה', 'auto', 'rtl'],
     ['English', 'Mostly English with שלום', 'auto', 'ltr'],
+    ['כותרת', 'English preview', 'auto', 'rtl', 'ltr'],
+    ['Title', 'תקציר בעברית', 'auto', 'ltr', 'rtl'],
     ['כותרת', 'תוכן', 'ltr', 'ltr'],
     ['English', 'Some text', 'rtl', 'rtl'],
   ]) {
     await page.evaluate(args => testApp.renderCard(...args), [title, preview, preference]);
-    await page.waitForFunction(([title, dir]) => {
+    await page.waitForFunction(([title, titleDir, previewDir]) => {
       const fields = document.querySelectorAll('.blog-content > div');
       return fields.length === 2 && fields[0].textContent === title &&
-        [...fields].every(field => getComputedStyle(field).direction === dir);
-    }, [title, expected], { timeout: 3000 });
+        getComputedStyle(fields[0]).direction === titleDir && getComputedStyle(fields[1]).direction === previewDir;
+    }, [title, titleDir, previewDir], { timeout: 3000 });
   }
   await page.evaluate(() => testApp.renderNote('auto'));
   const note = page.locator('.markdown-body');
