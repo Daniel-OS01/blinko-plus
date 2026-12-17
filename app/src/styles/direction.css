@@ -10,9 +10,19 @@ input:is([type="email"], [type="url"], [type="tel"]) {
   text-align: start;
 }
 
-.vditor .vditor-reset :is(ul, ol) {
-  padding-inline-end: 0;
-  padding-inline-start: 1.4em;
+/* Each item can have a different marker side, even within one list. */
+:is(.markdown-body, .vditor-reset) :is(ul, ol)[dir] {
+  padding-inline: 0;
+  margin-inline: 0;
+}
+
+:is(.markdown-body, .vditor-reset) li[dir] {
+  margin-inline-start: 2em;
+}
+
+.vditor-reset li.vditor-task input,
+.markdown-body li.task-list-item input[type="checkbox"] {
+  margin-inline: -1.6em .3em;
 }
 
 /* Source mode can put several lines in a single editable block. */
