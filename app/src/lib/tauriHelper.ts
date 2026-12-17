@@ -95,7 +95,7 @@ export async function downloadFromLink(uri: string, filename?: string) {
             const savePath = await save({
                 filters: [
                     {
-                        name: 'All Files',
+                        name: i18n.t('all-files'),
                         extensions: ['*']
                     }
                 ],
@@ -176,9 +176,9 @@ export const requestMicrophonePermission = async (): Promise<boolean> => {
         // Handle platform-specific permission denied scenarios
         if (isAndroid()) {
             const shouldShowSettings = confirm(
-                'Microphone permission is required for audio recording.\n\n' +
-                'Please grant microphone permission in the app settings.\n\n' +
-                'Would you like to open settings now?'
+                i18n.t('mic-record-permission') + '\n\n' +
+                i18n.t('mic-grant-permission') + '\n\n' +
+                i18n.t('open-settings-now')
             );
             
             if (shouldShowSettings) {
@@ -188,28 +188,28 @@ export const requestMicrophonePermission = async (): Promise<boolean> => {
                 } catch (error) {
                     console.error('Failed to open app settings:', error);
                     // Fallback: Show instructions
-                    alert('Please go to Settings > Apps > Blinko > Permissions and enable Microphone access.');
+                    alert(i18n.t('mic-android'));
                 }
             }
         } else if (currentPlatform === 'macos') {
             // macOS specific handling
             alert(
-                'Microphone permission is required.\n\n' +
-                'Please grant microphone access to this app in:\n' +
-                'System Preferences > Security & Privacy > Privacy > Microphone'
+                i18n.t('mic-required') + '\n\n' +
+                i18n.t('mic-settings-path') + '\n' +
+                i18n.t('mic-mac')
             );
         } else if (currentPlatform === 'windows') {
             // Windows specific handling
             alert(
-                'Microphone permission is required.\n\n' +
-                'Please grant microphone access to this app in:\n' +
-                'Settings > Privacy & Security > Microphone'
+                i18n.t('mic-required') + '\n\n' +
+                i18n.t('mic-settings-path') + '\n' +
+                i18n.t('mic-windows')
             );
         } else if (currentPlatform === 'linux') {
             // Linux specific handling
             alert(
-                'Microphone permission is required.\n\n' +
-                'Please ensure your microphone is properly configured and permissions are granted.'
+                i18n.t('mic-required') + '\n\n' +
+                i18n.t('mic-config')
             );
         }
         

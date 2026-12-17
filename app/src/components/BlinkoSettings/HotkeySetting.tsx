@@ -414,7 +414,7 @@ export const HotkeySetting = observer(() => {
     <div>
       <CollapsibleCard
         icon="material-symbols:desktop-windows"
-        title="Desktop & Hotkeys"
+        title={t('desktop-hotkeys')}
         className="w-full"
       >
         <div className="flex flex-col gap-4">
@@ -422,8 +422,8 @@ export const HotkeySetting = observer(() => {
           <Item
             leftContent={
               <ItemWithTooltip
-                content="Autostart"
-                toolTipContent="Start Blinko automatically on system boot"
+                content={t('autostart')}
+                toolTipContent={t('autostart-help')}
               />
             }
             rightContent={
@@ -500,7 +500,7 @@ export const HotkeySetting = observer(() => {
       {/* Quick AI CollapsibleCard */}
       <CollapsibleCard
         icon="mingcute:ai-line"
-        title="Quick AI"
+        title={t('quick-ai')}
         className="w-full mt-6"
       >
         <div className="flex flex-col gap-4">
@@ -508,8 +508,8 @@ export const HotkeySetting = observer(() => {
           <Item
             leftContent={
               <ItemWithTooltip
-                content="Enable Quick AI"
-                toolTipContent="Enable hotkey to quickly open AI input dialog"
+                content={t('enable-quick-ai')}
+                toolTipContent={t('enable-hotkey-to-quickly-open-ai-input-dialog')}
               />
             }
             rightContent={
@@ -522,7 +522,7 @@ export const HotkeySetting = observer(() => {
 
           {/* AI Hotkey configuration */}
           <Item
-            leftContent="Quick AI Shortcut"
+            leftContent={t('quick-ai-shortcut')}
             rightContent={
               <div className="flex items-center gap-2">
                 <Input
@@ -578,8 +578,8 @@ export const HotkeySetting = observer(() => {
           <Item
             leftContent={
               <ItemWithTooltip
-                content="Enable Text Selection Toolbar"
-                toolTipContent="Show toolbar when text is selected globally on desktop"
+                content={t('enable-text-selection-toolbar')}
+                toolTipContent={t('selection-toolbar-help')}
               />
             }
             rightContent={
@@ -645,14 +645,14 @@ export const HotkeySetting = observer(() => {
                   }}
                   className="w-24"
                 >
-                  <SelectItem key="auto">Auto</SelectItem>
-                  <SelectItem key="en">English</SelectItem>
-                  <SelectItem key="zh">Chinese</SelectItem>
-                  <SelectItem key="ja">Japanese</SelectItem>
-                  <SelectItem key="ko">Korean</SelectItem>
-                  <SelectItem key="fr">French</SelectItem>
-                  <SelectItem key="de">German</SelectItem>
-                  <SelectItem key="es">Spanish</SelectItem>
+                  <SelectItem key="auto">{t('language-auto')}</SelectItem>
+                  <SelectItem key="en">{t('language-en')}</SelectItem>
+                  <SelectItem key="zh">{t('language-zh')}</SelectItem>
+                  <SelectItem key="ja">{t('language-ja')}</SelectItem>
+                  <SelectItem key="ko">{t('language-ko')}</SelectItem>
+                  <SelectItem key="fr">{t('language-fr')}</SelectItem>
+                  <SelectItem key="de">{t('language-de')}</SelectItem>
+                  <SelectItem key="es">{t('language-es')}</SelectItem>
                 </Select>
                 <span className="text-sm text-gray-500 self-center">→</span>
                 <Select
@@ -670,13 +670,13 @@ export const HotkeySetting = observer(() => {
                   }}
                   className="w-24"
                 >
-                  <SelectItem key="en">English</SelectItem>
-                  <SelectItem key="zh">Chinese</SelectItem>
-                  <SelectItem key="ja">Japanese</SelectItem>
-                  <SelectItem key="ko">Korean</SelectItem>
-                  <SelectItem key="fr">French</SelectItem>
-                  <SelectItem key="de">German</SelectItem>
-                  <SelectItem key="es">Spanish</SelectItem>
+                  <SelectItem key="en">{t('language-en')}</SelectItem>
+                  <SelectItem key="zh">{t('language-zh')}</SelectItem>
+                  <SelectItem key="ja">{t('language-ja')}</SelectItem>
+                  <SelectItem key="ko">{t('language-ko')}</SelectItem>
+                  <SelectItem key="fr">{t('language-fr')}</SelectItem>
+                  <SelectItem key="de">{t('language-de')}</SelectItem>
+                  <SelectItem key="es">{t('language-es')}</SelectItem>
                 </Select>
               </div>
             }

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { observer } from "mobx-react-lite"
 import Editor from "../Common/Editor"
 import { RootStore } from "@/store"
@@ -19,8 +20,10 @@ type IProps = {
 }
 
 export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDialog, withoutOutline, initialData, showTopToolbar = false }: IProps) => {
+  const { t } = useTranslation();
   const isCreateMode = mode == 'create'
   const blinko = RootStore.Get(BlinkoStore)
+  const editNote = useRef(isCreateMode ? null : blinko.curSelectedNote).current
   const editorRef = useRef<any>(null)
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -38,9 +41,9 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
         }
       } else {
         try {
-          if (!blinko.curSelectedNote) return '';
-          const local = blinko.editContentStorage.list?.find(i => Number(i.id) == Number(blinko.curSelectedNote!.id))
-          const blinkoContent = blinko.curSelectedNote?.content ?? ''
+          if (!editNote) return '';
+          const local = blinko.editContentStorage.list?.find(i => Number(i.id) == Number(editNote.id))
+          const blinkoContent = editNote?.content ?? ''
           return local?.content != '' ? (local?.content ?? blinkoContent) : blinkoContent
         } catch (error) {
           return ''
@@ -57,14 +60,14 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
         }
       } else {
         try {
-          if (!blinko.curSelectedNote) return;
-          blinko.curSelectedNote.content = v
-          const hasLocal = blinko.editContentStorage.list?.find(i => Number(i.id) == Number(blinko.curSelectedNote!.id))
+          if (!editNote) return;
+          editNote.content = v
+          const hasLocal = blinko.editContentStorage.list?.find(i => Number(i.id) == Number(editNote.id))
           if (hasLocal) {
             hasLocal.content = v
             blinko.editContentStorage.save()
           } else {
-            blinko.editContentStorage.push({ content: v, id: Number(blinko.curSelectedNote!.id) })
+            blinko.editContentStorage.push({ content: v, id: Number(editNote.id) })
           }
         } catch (error) {
           console.error(error)
@@ -80,13 +83,7 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
           return []
         }
       } else {
-        return blinko.curSelectedNote?.attachments
-        // const attachments = blinko.editAttachmentsStorage.list.filter(i => Number(i.id) == Number(blinko.curSelectedNote!.id))
-        // if (attachments?.length) {
-        //   return attachments
-        // } else {
-        //   return blinko.curSelectedNote?.attachments
-        // }
+        return editNote?.attachments
       }
     }
   }))
@@ -104,10 +101,10 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
     } else {
       document.documentElement.style.setProperty('--min-editor-height', `unset`)
       try {
-        if (!blinko.curSelectedNote) return;
-        const local = blinko.editContentStorage.list?.find(i => Number(i.id) == Number(blinko.curSelectedNote!.id))
+        if (!editNote) return;
+        const local = blinko.editContentStorage.list?.find(i => Number(i.id) == Number(editNote.id))
         if (local && local?.content != '') {
-          blinko.curSelectedNote.content = local.content
+          editNote.content = local.content
         }
       } catch (error) {
         console.error(error)
@@ -124,7 +121,7 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
     <Editor
       mode={mode}
       originFiles={store.files}
-      originReference={!isCreateMode ? blinko.curSelectedNote?.references?.map(i => i.toNoteId) : []}
+      originReference={!isCreateMode ? editNote?.references?.map(i => i.toNoteId) : []}
       content={store.noteContent}
       onChange={v => {
         store.noteContent = v
@@ -144,14 +141,22 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
       }}
       isSendLoading={blinko.upsertNote.loading.value}
       bottomSlot={
-        isCreateMode ? <div className='text-xs text-ignore ml-2'>Drop to upload files</div> :
-          blinko.curSelectedNote?.createdAt ? <div className='text-xs text-desc'>{dayjs(blinko.curSelectedNote.createdAt).format("YYYY-MM-DD hh:mm:ss")}</div> : null
+        isCreateMode ? <div className='text-xs text-ignore ml-2'>{t('drop-files')}</div> :
+          editNote?.createdAt ? <div className='text-xs text-desc'>{dayjs(editNote.createdAt).format("YYYY-MM-DD hh:mm:ss")}</div> : null
       }
-      onSend={async ({ files, references, noteType, metadata }) => {
+      onSend={async ({ content, files, references, noteType, metadata }) => {
+        // Mobile keyboards can still be composing when Send is tapped. The input callback
+        // may lag behind the editor snapshot, so persist that snapshot before saving.
+        const id = editNote?.id
+        if (!isCreateMode && id == null) throw new Error(t('note-not-found'))
+        store.noteContent = content
+        const saved = await blinko.upsertNote.call({
+          id, type: noteType, references, content, metadata, refresh: !isCreateMode,
+          attachments: files.map(i => ({ name: i.name, path: i.uploadPath, size: i.size, type: i.type }))
+        })
+        // A failed or skipped request can resolve without a note. Keep the editor open.
+        if (!saved) throw new Error(t('operation-failed'))
         if (isCreateMode) {
-          console.log("createMode", files, references, noteType, metadata)
-          //@ts-ignore
-          await blinko.upsertNote.call({ type: noteType, references, refresh: false, content: blinko.noteContent, attachments: files.map(i => { return { name: i.name, path: i.uploadPath, size: i.size, type: i.type } }), metadata })
           blinko.createAttachmentsStorage.clear()
           blinko.createContentStorage.clear()
           if (blinko.noteTypeDefault == NoteType.NOTE && searchParams.get('path') != 'notes') {
@@ -164,27 +169,8 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
           }
           blinko.updateTicker++
         } else {
-          if (!blinko.curSelectedNote) return;
-          await blinko.upsertNote.call({
-            id: blinko.curSelectedNote.id,
-            type: noteType,
-            //@ts-ignore
-            content: blinko.curSelectedNote.content,
-            //@ts-ignore
-            attachments: files.map(i => { return { name: i.name, path: i.uploadPath, size: i.size, type: i.type } }),
-            references,
-            metadata,
-            refresh: true // Ensure list is refreshed after update
-          })
-          try {
-            const index = blinko.editAttachmentsStorage.list?.findIndex(i => i.id == blinko.curSelectedNote!.id)
-            if (index != -1) {
-              blinko.editAttachmentsStorage.remove(index)
-              blinko.editContentStorage.remove(index)
-            }
-          } catch (error) {
-            console.error(error)
-          }
+          blinko.editAttachmentsStorage.removeByFind(item => item.id === id)
+          blinko.editContentStorage.removeByFind(item => item.id === id)
         }
         onSended?.()
       }} />

@@ -58,7 +58,7 @@ export const BlinkoSelectNote = observer(({ iconButton, onSelect, blackList = []
         <div>{iconButton || defaultIconButton}</div>
       </PopoverTrigger>
       <PopoverContent className="flex flex-col max-w-[300px]">
-        <Input onChange={(e) => handleSearch(e.target.value)} type="text" autoFocus className="w-full my-1 focus:outline-none focus:ring-0" placeholder="Search" size="sm" />
+        <Input onChange={(e) => handleSearch(e.target.value)} type="text" autoFocus className="w-full my-1 focus:outline-none focus:ring-0" placeholder={t('search')} size="sm" />
         <ScrollArea
           className="max-h-[400px] max-w-[290px] flex flex-col gap-1"
           onBottom={() => {

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { observer } from 'mobx-react-lite';
 import { RootStore } from '@/store';
 import { MusicManagerStore } from '@/store/musicManagerStore';
@@ -7,6 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useMediaQuery } from 'usehooks-ts';
 
 export const BlinkoMusicPlayer = observer(() => {
+  const { t } = useTranslation();
   const musicManager = RootStore.Get(MusicManagerStore);
   const isPc = useMediaQuery('(min-width: 768px)');
   const progressRef = useRef<HTMLDivElement>(null);
@@ -151,7 +153,7 @@ export const BlinkoMusicPlayer = observer(() => {
                 {metadata?.coverUrl ? (
                   <img
                     src={metadata.coverUrl}
-                    alt="Album Cover"
+                    alt={t('album-cover')}
                     className="w-full h-full object-cover rounded-md"
                   />
                 ) : (

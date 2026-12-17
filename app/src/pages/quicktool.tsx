@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { observer } from "mobx-react-lite";
 import { useEffect, useState, useRef } from "react";
 import { Icon } from "@/components/Common/Iconify/icons";
@@ -19,6 +20,7 @@ interface TextSelectionEvent {
 }
 
 const QuickToolPage = observer(() => {
+  const { t } = useTranslation();
   console.log("🚀 QuickToolPage component instantiated");
 
   const blinko = RootStore.Get(BlinkoStore);
@@ -120,15 +122,16 @@ const QuickToolPage = observer(() => {
 
   // Setup component
   useEffect(() => {
+    if (isInTauri()) document.title = t('quick-tool');
+  }, [t]);
+
+  useEffect(() => {
     console.log("🔧 QuickToolPage useEffect running, isInTauri:", isInTauri());
 
     if (!isInTauri()) {
       console.log("⚠️ Not in Tauri environment");
       return;
     }
-
-    // Set page title
-    document.title = "Quick Tool";
 
     // Set body overflow to hidden for compact layout
     document.body.style.overflow = 'hidden';

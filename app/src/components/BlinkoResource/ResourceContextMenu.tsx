@@ -197,7 +197,7 @@ export const ResourceContextMenu = observer(({ onTrigger }: ResourceContextMenuP
           <Icon icon="mdi:dots-vertical" width="20" height="20" />
         </Button>
       </DropdownTrigger>
-      <DropdownMenu aria-label="Resource Actions">
+      <DropdownMenu aria-label={t('resource-actions')}>
         {
           resource?.isFolder ? null : (
             <DropdownItem key="download" onPress={handleDownload}>

@@ -68,6 +68,7 @@ export const ToolUsageChip = ({
   toolName: string,
   index: number
 }): JSX.Element => {
+  const { t } = useTranslation();
   const displayName = getToolDisplayName(toolName);
   const icon = getToolIcon(toolName);
 
@@ -85,7 +86,7 @@ export const ToolUsageChip = ({
     >
       {/* @ts-ignore */}
       <Icon icon={icon} className="text-primary" width="16" height="16" />
-      <span className="text-xs font-medium">Using {displayName}</span>
+      <span className="text-xs font-medium">{t('using-tool', { tool: displayName })}</span>
     </motion.div>
   );
 };

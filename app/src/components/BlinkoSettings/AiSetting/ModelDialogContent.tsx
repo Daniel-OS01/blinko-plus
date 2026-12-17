@@ -17,17 +17,17 @@ const formatTestResults = (result: any, t: (key: string) => string): string => {
 
   if (result?.capabilities?.inference?.success) {
     const response = result.capabilities.inference.response || '';
-    details.push(`Chat: ✅ ${response}`);
+    details.push(`${t('capability-inference')}: ✅ ${response}`);
   }
 
   if (result?.capabilities?.embedding?.success) {
     const dimensions = result.capabilities.embedding.dimensions || 0;
-    details.push(`Embedding: ✅ ${dimensions} dimensions`);
+    details.push(`${t('capability-embedding')}: ✅ ${dimensions} ${t('dimensions')}`);
   }
 
   if (result?.capabilities?.audio?.success) {
     const message = result.capabilities.audio.message || '';
-    details.push(`Audio: ✅ ${message}`);
+    details.push(`${t('capability-audio')}: ✅ ${message}`);
   }
 
   return `${t('check-connect-success')} - ${details.join(', ')}`;
@@ -133,22 +133,22 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
     const newErrors: { [key: string]: string } = {};
 
     if (!editingModel.providerId) {
-      newErrors.providerId = 'Please select a provider';
+      newErrors.providerId = t('provider-required');
     }
 
     if (!editingModel.title?.trim()) {
-      newErrors.title = 'Model name is required';
+      newErrors.title = t('model-name-required');
     }
 
     if (!editingModel.modelKey?.trim()) {
-      newErrors.modelKey = 'Model key is required';
+      newErrors.modelKey = t('model-key-required');
     }
 
 
     const hasCapabilities = editingModel.capabilities &&
       Object.values(editingModel.capabilities).some(cap => cap === true);
     if (!hasCapabilities) {
-      newErrors.capabilities = 'Please select at least one capability';
+      newErrors.capabilities = t('capability-required');
     }
 
     setErrors(newErrors);
@@ -200,8 +200,8 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
   return (
     <div className="space-y-6">
       <Select
-        label="Provider"
-        placeholder="Select provider"
+        label={t('model-provider')}
+        placeholder={t('select-provider')}
         selectedKeys={editingModel.providerId ? [String(editingModel.providerId)] : []}
         onSelectionChange={(keys) => {
           const value = Array.from(keys)[0];
@@ -230,7 +230,7 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
 
       <Input
         label={t('model-name')}
-        placeholder="Enter display name"
+        placeholder={t('display-name-placeholder')}
         value={editingModel.title || ''}
         onValueChange={(value) => {
           setEditingModel(prev => ({ ...prev, title: value }));
@@ -268,8 +268,8 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
           </Button>
         </div>
         <Autocomplete
-          label="Model"
-          placeholder="Select or enter model"
+          label={t('model')}
+          placeholder={t('model-placeholder')}
           inputValue={editingModel.modelKey || ''}
           onInputChange={(value) => {
             // Find matching template for the input value
@@ -357,7 +357,7 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
                   }
                 }}
               >
-                {label}
+                {t(label)}
               </Chip>
             );
           })}
@@ -371,8 +371,7 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
           <div className="mt-2 p-3 bg-warning-50 border border-warning-200 rounded-lg">
             <p className="text-sm text-warning-700">
               <Icon icon="hugeicons:alert-circle" width="14" height="14" className="inline mr-2" />
-              Currently only OpenAI-compatible audio models are supported.
-            </p>
+              {t('audio-model-support')}</p>
           </div>
         )}
       </div>
@@ -382,15 +381,15 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Icon icon="hugeicons:search-list-02" width="16" height="16" />
-            <p className="text-sm font-semibold text-default-600">Embedding Dimensions</p>
-            <Tooltip content="Specify the dimensions for this embedding model. Leave 0 for auto-detection.">
+            <p className="text-sm font-semibold text-default-600">{t('embedding-dimensions')}</p>
+            <Tooltip content={t('dimensions-help')}>
               <Icon icon="proicons:info" width="14" height="14" />
             </Tooltip>
           </div>
           <Input
             type="number"
-            label="Dimensions"
-            placeholder="0 (auto-detect)"
+            label={t('dimensions')}
+            placeholder={t('auto-detect-zero')}
             value={String(editingModel.config?.embeddingDimensions || 0)}
             onChange={(e) => {
               const dimensions = parseInt(e.target.value) || 0;
@@ -402,7 +401,7 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
                 }
               }));
             }}
-            description="Common values: 384, 512, 768, 1024, 1536, 3072. Set to 0 for auto-detection."
+            description={t('dimensions-examples')}
             classNames={{
               base: "bg-secondbackground",
               inputWrapper: "bg-secondbackground"
@@ -423,8 +422,7 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
         </Button>
         <div className="flex gap-2">
           <Button variant="flat" onPress={() => RootStore.Get(DialogStore).close()}>
-            Cancel
-          </Button>
+            {t('cancel')}</Button>
           <Button color="primary" onPress={handleSaveModel}>
             {editingModel.id ? t('update') : t('create')}
           </Button>

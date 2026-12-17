@@ -1,3 +1,4 @@
+import i18n from '@/lib/i18n';
 // import { Session } from './auth-context';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
 import { eventBus } from '@/lib/event';
@@ -110,7 +111,7 @@ export async function signIn(
 
       if (data.requiresTwoFactor) {
         const tokenData = newPendingTwoFactor(data.userId, data.challenge);
-        if (!tokenData) return { ok: false, status: 401, error: 'Invalid login challenge' };
+        if (!tokenData) return { ok: false, status: 401, error: i18n.t('invalid-login-challenge') };
 
         eventBus.emit('user:token', tokenData);
         eventBus.emit('user:showTwoFactor', { userId: data.userId });
@@ -185,14 +186,14 @@ export async function signIn(
 
     return {
       ok: false,
-      error: 'Unsupported provider',
+      error: i18n.t('unsupported-provider'),
       status: 400,
     };
   } catch (error) {
     console.error('SignIn error:', error);
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: error instanceof Error ? error.message : i18n.t('unknown-error'),
       status: 500,
     };
   }

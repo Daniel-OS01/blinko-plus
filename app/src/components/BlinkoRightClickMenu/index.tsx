@@ -87,7 +87,7 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
               
               {/* Quick time selection buttons */}
               <div className="flex flex-col gap-2">
-                <div className="text-sm text-gray-600 font-medium">{i18n.t('quick-select') || 'Quick Select'}:</div>
+                <div className="text-sm text-gray-600 font-medium">{i18n.t('quick-select')}:</div>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
@@ -98,7 +98,7 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
                       setExpireAt(parseAbsoluteToLocal(tomorrow.toISOString()));
                     }}
                   >
-                    {i18n.t('1-day') || '1 Day'}
+                    {i18n.t('1-day')}
                   </Button>
                   <Button
                     size="sm"
@@ -109,7 +109,7 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
                       setExpireAt(parseAbsoluteToLocal(nextWeek.toISOString()));
                     }}
                   >
-                    {i18n.t('1-week') || '1 Week'}
+                    {i18n.t('1-week')}
                   </Button>
                   <Button
                     size="sm"
@@ -120,7 +120,7 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
                       setExpireAt(parseAbsoluteToLocal(nextMonth.toISOString()));
                     }}
                   >
-                    {i18n.t('1-month') || '1 Month'}
+                    {i18n.t('1-month')}
                   </Button>
                   <Button
                     size="sm"
@@ -563,6 +563,7 @@ export const BlinkoRightClickMenu = observer(() => {
 })
 
 export const LeftCickMenu = observer(({ onTrigger, className }: { onTrigger: () => void, className: string }) => {
+  const { t } = useTranslation();
   const [isDetailPage, setIsDetailPage] = useState(false)
   const blinko = RootStore.Get(BlinkoStore)
   const pluginApi = RootStore.Get(PluginApiStore)
@@ -581,7 +582,7 @@ export const LeftCickMenu = observer(({ onTrigger, className }: { onTrigger: () 
         <Icon icon="fluent:more-vertical-16-regular" width="16" height="16" />
       </div>
     </DropdownTrigger>
-    <DropdownMenu aria-label="Static Actions" disabledKeys={disabledKeys}>
+    <DropdownMenu aria-label={t('actions-menu')} disabledKeys={disabledKeys}>
       <DropdownItem key="EditItem" onPress={() => handleEdit(isDetailPage)}><EditItem /></DropdownItem>
       {!isDetailPage ? (
         <>

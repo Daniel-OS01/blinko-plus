@@ -159,7 +159,7 @@ const UpdateSSOProvider = observer(({ provider }: { provider?: z.infer<typeof ZO
           key={key}
           startContent={template.icon && <Icon icon={template.icon} width="20" height="20" />}
         >
-          {template.name}
+          {template.id === 'custom' ? t('custom-provider') : template.name}
         </SelectItem>
       ))}
     </Select>
@@ -176,7 +176,7 @@ const UpdateSSOProvider = observer(({ provider }: { provider?: z.infer<typeof ZO
         />
         <Input
           label={t('provider-name')}
-          placeholder="Custom Provider"
+          placeholder={t('custom-provider')}
           labelPlacement="outside"
           variant="bordered"
           value={store.name}
@@ -245,7 +245,7 @@ const UpdateSSOProvider = observer(({ provider }: { provider?: z.infer<typeof ZO
 
     <Input
       label={t('client-id')}
-      placeholder="your-client-id"
+      placeholder={t('client-id-example')}
       labelPlacement="outside"
       variant="bordered"
       value={store.clientId}
@@ -253,7 +253,7 @@ const UpdateSSOProvider = observer(({ provider }: { provider?: z.infer<typeof ZO
     />
     <PasswordInput
       label={t('client-secret')}
-      placeholder="your-client-secret"
+      placeholder={t('client-secret-example')}
       value={store.clientSecret}
       onChange={e => { store.clientSecret = e.target.value }}
     />

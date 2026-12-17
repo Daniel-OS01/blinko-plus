@@ -113,7 +113,7 @@ export const StorageSetting = observer(() => {
             }} />} />
         <Item
           leftContent={<>{t('endpoint')}</>}
-          rightContent={<Input value={store.s3Endpoint} onChange={e => store.s3Endpoint = e.target.value} placeholder="Endpoint" onBlur={async (e) => {
+          rightContent={<Input value={store.s3Endpoint} onChange={e => store.s3Endpoint = e.target.value} placeholder={t('endpoint')} onBlur={async (e) => {
             await PromiseCall(api.config.update.mutate({
               key: 's3Endpoint',
               value: e.target.value
@@ -121,7 +121,7 @@ export const StorageSetting = observer(() => {
           }} />} />
         <Item
           leftContent={<>{t('region')}</>}
-          rightContent={<Input value={store.s3Region} onChange={e => store.s3Region = e.target.value} placeholder="Region" onBlur={async (e) => {
+          rightContent={<Input value={store.s3Region} onChange={e => store.s3Region = e.target.value} placeholder={t('region')} onBlur={async (e) => {
             await PromiseCall(api.config.update.mutate({
               key: 's3Region',
               value: e.target.value
@@ -129,7 +129,7 @@ export const StorageSetting = observer(() => {
           }} />} />
         <Item
           leftContent={<>{t('bucket')}</>}
-          rightContent={<Input value={store.s3Bucket} onChange={e => store.s3Bucket = e.target.value} placeholder="Bucket" onBlur={async (e) => {
+          rightContent={<Input value={store.s3Bucket} onChange={e => store.s3Bucket = e.target.value} placeholder={t('bucket')} onBlur={async (e) => {
             await PromiseCall(api.config.update.mutate({
               key: 's3Bucket',
               value: e.target.value

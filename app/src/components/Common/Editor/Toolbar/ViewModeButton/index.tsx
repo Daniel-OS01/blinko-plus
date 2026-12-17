@@ -47,13 +47,13 @@ export const ViewModeButton = ({ viewMode }: Props) => {
       <DropdownTrigger>
         <div className="hover:bg-default-100 rounded-md">
           <IconButton
-            tooltip="View Mode"
+            tooltip={t('view-mode')}
             icon={getCurrentMode().icon}
           />
         </div>
       </DropdownTrigger>
       <DropdownMenu
-        aria-label="Editor view mode"
+        aria-label={t('editor-view-mode')}
         selectedKeys={[viewMode]}
         selectionMode="single"
         onSelectionChange={(keys) => {

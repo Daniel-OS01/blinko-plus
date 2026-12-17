@@ -91,7 +91,7 @@ export const ImportProgress = observer(({ force }: { force: boolean }) => {
         }
       } catch (err) {
         console.error("Error fetching rebuild progress:", err);
-        RootStore.Get(ToastPlugin).error(err?.message || "Failed to fetch progress");
+        RootStore.Get(ToastPlugin).error(err?.message || t('progress-error'));
       }
     },
 
@@ -108,7 +108,7 @@ export const ImportProgress = observer(({ force }: { force: boolean }) => {
 
         blinko.updateTicker++;
       } catch (err) {
-        RootStore.Get(ToastPlugin).error(err?.message || "Failed to start rebuild task");
+        RootStore.Get(ToastPlugin).error(err?.message || t('rebuild-start-error'));
       }
     },
 
@@ -132,7 +132,7 @@ export const ImportProgress = observer(({ force }: { force: boolean }) => {
         store.stopPolling();
         RootStore.Get(DialogStandaloneStore).close()
       } catch (err) {
-        RootStore.Get(ToastPlugin).error(err?.message || "Failed to stop rebuild task");
+        RootStore.Get(ToastPlugin).error(err?.message || t('rebuild-stop-error'));
       }
     }
   }))
@@ -172,7 +172,7 @@ export const ImportProgress = observer(({ force }: { force: boolean }) => {
             value: "text-foreground/60",
           }}
           label={<span>
-            <span className="font-medium">{store.progress}</span> / <span className="font-medium">{store.total}</span> items
+            <span className="font-medium">{store.progress}</span> / <span className="font-medium">{store.total}</span> {t('items')}
           </span>}
           radius="none"
           showValueLabel={true}

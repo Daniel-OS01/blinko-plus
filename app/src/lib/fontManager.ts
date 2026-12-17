@@ -1,3 +1,4 @@
+import i18n from '@/lib/i18n';
 /**
  * FontManager - A singleton class for managing web fonts dynamically
  * 
@@ -254,7 +255,7 @@ class FontManagerClass {
 
       return true;
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      const errorMessage = error instanceof Error ? error.message : i18n.t('unknown-error');
       this.loadedFonts.set(fontName, {
         name: fontName,
         loaded: false,

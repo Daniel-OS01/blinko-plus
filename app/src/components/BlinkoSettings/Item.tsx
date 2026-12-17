@@ -69,7 +69,7 @@ export const SelectDropdown = ({
         </Button>
       </DropdownTrigger>
       <DropdownMenu
-        aria-label="Selection"
+        aria-label={t('selection')}
         onAction={async (key) => {
           await onChange(key.toString())
         }}

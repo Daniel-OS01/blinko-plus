@@ -60,7 +60,7 @@ export const ImportAIDialog = observer(({ onSelectTab }: { onSelectTab?: (tab: s
 
             // Create OpenAI provider
             await aiSettingStore.createProvider.call({
-                title: 'Imported OpenAI Provider',
+                title: t('imported-openai-provider'),
                 provider: 'openai',
                 baseURL: aiConfig.baseUrl,
                 apiKey: aiConfig.apiKey,
@@ -75,7 +75,7 @@ export const ImportAIDialog = observer(({ onSelectTab }: { onSelectTab?: (tab: s
             );
 
             if (!createdProvider) {
-                throw new Error('Failed to create provider');
+                throw new Error(t('create-provider-error'));
             }
 
             // Create inference model
@@ -194,7 +194,7 @@ export const ImportAIDialog = observer(({ onSelectTab }: { onSelectTab?: (tab: s
                                 )}
                                 {aiConfig.apiKey && (
                                     <div className="flex flex-col mb-3">
-                                        <span className="text-sm font-medium text-default-600">API Key:</span>
+                                        <span className="text-sm font-medium text-default-600">{t('api-key')}:</span>
                                         <span className="text-sm font-semibold mt-1 p-2 bg-default-100 rounded-md">{'•'.repeat(16)}</span>
                                     </div>
                                 )}

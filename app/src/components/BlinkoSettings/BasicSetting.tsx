@@ -106,7 +106,7 @@ export const BasicSetting = observer(() => {
                 {user.userInfo.value?.image ? (
                   <img
                     src={getBlinkoFileUrl(user.userInfo.value.image, { token: user.tokenData.value?.token })}
-                    alt="avatar"
+                    alt={t('avatar-image')}
                     className="w-10 h-10 rounded-full object-cover cursor-pointer hover:opacity-80 transition-opacity"
                   />
                 ) : (
@@ -300,10 +300,10 @@ export const BasicSetting = observer(() => {
       {
         user.role == 'superadmin' &&
         <Item
-          leftContent={<>Webhook</>}
+          leftContent={<>{t('webhook-label')}</>}
           rightContent={<>
             <Input
-              placeholder="Enter webhook URL"
+              placeholder={t('webhook-placeholder')}
               value={store.webhookEndpoint}
               onChange={(e) => store.webhookEndpoint = e.target.value}
               onBlur={async () => {

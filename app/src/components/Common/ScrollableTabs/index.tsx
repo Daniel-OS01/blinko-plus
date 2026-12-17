@@ -101,7 +101,7 @@ export const ScrollableTabs = ({ items, selectedKey, onSelectionChange, color = 
         </Button>
       )}
       <Tabs
-        aria-label="Scrollable tabs"
+        aria-label={t('scrollable-tabs')}
         color={color}
         selectedKey={selectedKey}
         onSelectionChange={(key) => onSelectionChange(key as string)}

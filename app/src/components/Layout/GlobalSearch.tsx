@@ -66,7 +66,7 @@ const HighlightText = ({ text, searchTerm }: { text: string; searchTerm: string 
 };
 
 export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const blinkoStore = RootStore.Get(BlinkoStore);
   const aiStore = RootStore.Get(AiStore);
@@ -193,7 +193,11 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
         // 4. Search settings using the imported allSettings array
         // Filter settings that match the search query
         const matchingSettings = allSettings
-          .filter((setting) => setting.title.toLowerCase().includes(query.toLowerCase()) || setting.keywords?.some((kw) => kw.toLowerCase().includes(query.toLowerCase())))
+          .filter((setting) =>
+            i18n.t(setting.title).toLowerCase().includes(query.toLowerCase()) ||
+            setting.title.toLowerCase().includes(query.toLowerCase()) ||
+            setting.keywords?.some((kw) => kw.toLowerCase().includes(query.toLowerCase()))
+          )
           .filter((setting) => setting.key !== 'all')
           .slice(0, 5);
 
@@ -345,7 +349,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
             {/* Search Input */}
             <Input
               ref={searchInputRef}
-              aria-label="global-search"
+              aria-label={t('search-or-ask-ai')}
               className={cn("mt-4", {
                 'input-highlight': store.isAiQuestion,
               })}

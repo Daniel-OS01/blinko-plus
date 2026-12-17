@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from 'react';
-import { PromisePageState, PromiseState } from './standard/PromiseState';
+import { PageWithLocalRows, PromisePageState, PromiseState } from './standard/PromiseState';
 import { Store } from './standard/base';
 import { helper } from '@/lib/helper';
 import { ToastPlugin } from './module/Toast/Toast';
@@ -36,7 +36,7 @@ interface UpsertNoteParams {
   /** Note ID */
   id?: number;
   /** List of attachments */
-  attachments?: Attachment[];
+  attachments?: Pick<Attachment, 'name' | 'path' | 'size' | 'type'>[];
   /** Whether to refresh the list after operation */
   refresh?: boolean;
   /** Whether the note is pinned to top */
@@ -55,7 +55,8 @@ interface UpsertNoteParams {
   metadata?: any;
 }
 
-interface OfflineNote extends Omit<Note, 'id' | 'references'> {
+interface OfflineNote extends Omit<Note, 'id' | 'references' | 'attachments'> {
+  attachments: NonNullable<UpsertNoteParams['attachments']>;
   id: number;
   isOffline: boolean;
   pendingSync: boolean;
@@ -176,13 +177,12 @@ export class BlinkoStore implements Store {
       return mergedNotes.slice(start, end);
     }
 
-    return mergedNotes;
+    return new PageWithLocalRows(mergedNotes, notes.length);
   }
 
   upsertNote = new PromiseState({
     eventKey: 'upsertNote',
     function: async (params: UpsertNoteParams) => {
-      console.log("upsertNote", params)
       const {
         content = null,
         isArchived,
@@ -270,27 +270,45 @@ export class BlinkoStore implements Store {
     }
   })
 
+  private offlineSync?: Promise<void>;
+
   async syncOfflineNotes() {
     if (!this.isOnline) return;
+    if (!this.offlineSync) {
+      this.offlineSync = this.flushOfflineNotes().finally(() => {
+        this.offlineSync = undefined;
+      });
+    }
+    return this.offlineSync;
+  }
+
+  private async flushOfflineNotes() {
+    let synced = false;
 
     const offlineNotes = [...this.offlineNotes];
     for (const note of offlineNotes) {
+      if (!this.isOnline) break;
       if (note.pendingSync) {
         try {
           const { id, isOffline, pendingSync, references, ...noteData } = note;
           const onlineNote: UpsertNoteParams = {
             ...noteData,
             references: references.map(ref => ref.toNoteId),
-            showToast: false
+            showToast: false,
+            refresh: false
           };
-          await this.upsertNote.call(onlineNote);
-          this.removeOfflineNote(id);
+          const result = await this.upsertNote.call(onlineNote);
+          // A skipped or failed upsert returns undefined. Keep that draft for retry.
+          if (result) {
+            this.removeOfflineNote(id);
+            synced = true;
+          }
         } catch (error) {
           console.error('Failed to sync offline note:', error);
         }
       }
     }
-    this.updateTicker++;
+    if (synced) this.updateTicker++;
   }
 
   blinkoList = new PromisePageState({
@@ -511,7 +529,7 @@ export class BlinkoStore implements Store {
     } else if (currentPath === 'trash') {
       await this.trashList.callNextPage({});
     } else if (currentPath === 'all') {
-      this.noteList.resetAndCall({});
+      await this.noteList.callNextPage({});
     } else {
       await this.blinkoList.callNextPage({});
     }
@@ -595,10 +613,6 @@ export class BlinkoStore implements Store {
     const location = useLocation();
     useEffect(() => {
       const tagId = searchParams.get('tagId');
-      if (tagId && Number(tagId) === this.noteListFilterConfig.tagId) {
-        return;
-      }
-      
       const withoutTag = searchParams.get('withoutTag');
       const withFile = searchParams.get('withFile');
       const withLink = searchParams.get('withLink');
@@ -623,27 +637,6 @@ export class BlinkoStore implements Store {
       this.curMultiSelectIds = [];
       this.isMultiSelectMode = false;
 
-      if (path == 'notes') {
-        this.noteListFilterConfig.type = NoteType.NOTE
-        this.noteOnlyList.resetAndCall({});
-      } else if (path == 'todo') {
-        this.noteListFilterConfig.type = NoteType.TODO
-        this.todoList.resetAndCall({});
-      } else if (path == 'all') {
-        this.noteListFilterConfig.type = -1
-        this.noteList.resetAndCall({});
-      } else if (path == 'archived') {
-        this.noteListFilterConfig.type = -1
-        this.noteListFilterConfig.isArchived = true
-        this.archivedList.resetAndCall({});
-      } else if (path == 'trash') {
-        this.noteListFilterConfig.type = -1
-        this.noteListFilterConfig.isRecycle = true
-        this.trashList.resetAndCall({});
-      } else {
-        this.blinkoList.resetAndCall({});
-      }
-
       if (tagId) {
         this.noteListFilterConfig.tagId = Number(tagId) as number
       }
@@ -663,6 +656,27 @@ export class BlinkoStore implements Store {
         this.searchText = searchText as string;
       } else {
         this.searchText = '';
+      }
+
+      if (path == 'notes') {
+        this.noteListFilterConfig.type = NoteType.NOTE
+        this.noteOnlyList.resetAndCall({});
+      } else if (path == 'todo') {
+        this.noteListFilterConfig.type = NoteType.TODO
+        this.todoList.resetAndCall({});
+      } else if (path == 'all') {
+        this.noteListFilterConfig.type = -1
+        this.noteList.resetAndCall({});
+      } else if (path == 'archived') {
+        this.noteListFilterConfig.type = -1
+        this.noteListFilterConfig.isArchived = true
+        this.archivedList.resetAndCall({});
+      } else if (path == 'trash') {
+        this.noteListFilterConfig.type = -1
+        this.noteListFilterConfig.isRecycle = true
+        this.trashList.resetAndCall({});
+      } else {
+        this.blinkoList.resetAndCall({});
       }
     }, [this.forceQuery, location.pathname, searchParams])
   }

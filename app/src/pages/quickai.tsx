@@ -107,11 +107,10 @@ const QuickAIPage = observer(() => {
   };
 
   useEffect(() => {
-    // Set page title
-    if (isInTauri()) {
-      document.title = 'Quick AI';
-    }
+    if (isInTauri()) document.title = t('quick-ai');
+  }, [t]);
 
+  useEffect(() => {
     // Set body overflow to hidden for full-height layout
     document.body.style.overflow = 'hidden';
 

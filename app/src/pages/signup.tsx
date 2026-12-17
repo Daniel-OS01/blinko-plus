@@ -25,7 +25,7 @@ export default function Component() {
         <div className="flex w-full max-w-sm flex-col gap-4 rounded-large bg-content1 px-8 pb-10 pt-6 shadow-large">
           <p className="pb-4 text-left text-3xl font-semibold">
             {t('sign-up')}
-            <span aria-label="emoji" className="ml-2" role="img">
+            <span aria-label={t('emoji')} className="ml-2" role="img">
               👋
             </span>
           </p>

@@ -40,7 +40,7 @@ export const ImportSetting = observer(() => {
       rightContent={<div className="flex w-full ml-auto justify-end">
         <UploadFileWrapper onUpload={async ({ filePath, fileName }) => {
           if (!fileName.endsWith('.db')) {
-            return RootStore.Get(ToastPlugin).error('Not a Memos database file')
+            return RootStore.Get(ToastPlugin).error(t('invalid-memos-db'))
           }
           ShowMemosProgressDialog(filePath)
         }}>

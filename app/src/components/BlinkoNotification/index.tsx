@@ -152,10 +152,11 @@ export const BlinkoNotification = observer(() => {
                       </div>
                     </div>
                     <div className="text-sm text-default-500 line-clamp-2 mb-1">
-                      {notification.content
-                        .replace('followed-you', t('followed-you'))
-                        .replace('backup-success', t('backup-success'))
-                      }
+                      {notification.type === NotificationType.FOLLOW
+                        ? notification.content.replace(/followed[ -]you$/, t('followed-you'))
+                        : notification.content === 'backup-success' && notification.type === NotificationType.SYSTEM
+                          ? t('backup-success')
+                          : notification.content}
                     </div>
 
                   </div>

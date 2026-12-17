@@ -176,7 +176,7 @@ const RightContent = ({ blinkoItem, t }: { blinkoItem: Note; t: any }) => {
     <div className="ms-auto flex items-center gap-2">
       {<CommentCount blinkoItem={blinkoItem} />}
       {blinkoItem?.metadata?.isIndexed && (
-        <Tooltip content={'Indexed'} delay={1500}>
+        <Tooltip content={t('indexed')} delay={1500}>
           <Icon className="!text-ignore opacity-50" icon="hugeicons:ai-beautify" width="16" height="16" />
         </Tooltip>
       )}

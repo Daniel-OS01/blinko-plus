@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect } from 'react';
 import {
   Dropdown,
@@ -17,6 +18,7 @@ interface FontSwitcherProps {
 }
 
 const FontSwitcher = ({ fontname = 'default', onChange }: FontSwitcherProps) => {
+  const { t } = useTranslation();
   const [fonts, setFonts] = useState<FontMetadata[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingFont, setLoadingFont] = useState<string | null>(null);
@@ -26,7 +28,7 @@ const FontSwitcher = ({ fontname = 'default', onChange }: FontSwitcherProps) => 
     const fetchFonts = async () => {
       try {
         if (!api.fonts) {
-          throw new Error('Font API not available');
+          throw new Error(t('font-api-unavailable'));
         }
         // This only fetches metadata, not binary data
         const fontList = await api.fonts.list.query();
@@ -37,7 +39,7 @@ const FontSwitcher = ({ fontname = 'default', onChange }: FontSwitcherProps) => 
         console.error('Failed to fetch fonts:', error);
         // Fallback to default font if API fails
         setFonts([
-          { id: 0, name: 'default', displayName: 'Default (System)', url: null, isLocal: false, weights: [400], category: 'sans-serif', isSystem: true, sortOrder: 0 }
+          { id: 0, name: 'default', displayName: t('system-font'), url: null, isLocal: false, weights: [400], category: 'sans-serif', isSystem: true, sortOrder: 0 }
         ]);
       } finally {
         setLoading(false);
@@ -80,8 +82,7 @@ const FontSwitcher = ({ fontname = 'default', onChange }: FontSwitcherProps) => 
   if (loading) {
     return (
       <Button variant="flat" isLoading>
-        Loading...
-      </Button>
+        {t('loading')}</Button>
     );
   }
 
@@ -89,13 +90,13 @@ const FontSwitcher = ({ fontname = 'default', onChange }: FontSwitcherProps) => 
     <Dropdown>
       <DropdownTrigger>
         <Button variant="flat">
-          {currentFont?.displayName || fontname || 'Select Font'}
+          {fontname === 'default' ? t('system-font') : currentFont?.displayName || fontname || t('select-font')}
         </Button>
       </DropdownTrigger>
 
       <DropdownMenu
         className="p-2 max-h-[400px] overflow-y-auto"
-        aria-label="Font selection"
+        aria-label={t('font-selection')}
       >
         {fonts.map((font) => (
           <DropdownItem
@@ -115,7 +116,7 @@ const FontSwitcher = ({ fontname = 'default', onChange }: FontSwitcherProps) => 
                 fontFamily: font.isSystem ? undefined : `"${font.name}", ${font.category}`
               }}
             >
-              {font.displayName}
+              {font.name === 'default' ? t('system-font') : font.displayName}
             </span>
           </DropdownItem>
         ))}

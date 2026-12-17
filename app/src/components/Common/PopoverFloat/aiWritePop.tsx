@@ -98,7 +98,7 @@ const AiWritePop = observer(() => {
               className='border-none'
               value={ai.writeQuestion}
               onChange={(e) => ai.writeQuestion = e.target.value}
-              placeholder={'Prompt...'}
+              placeholder={t('prompt-placeholder')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   store.handleSubmit()

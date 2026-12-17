@@ -36,7 +36,7 @@ export const GlobalPromptSection = observer(() => {
   };
 
   return (
-    <CollapsibleCard icon="hugeicons:message-01" title="Global Prompt Configuration">
+    <CollapsibleCard icon="hugeicons:message-01" title={t('global-prompt-config')}>
       <div className="space-y-4">
         <div className="flex flex-col gap-2">
           <div className="font-medium">{t('global-prompt')}</div>
@@ -49,13 +49,7 @@ export const GlobalPromptSection = observer(() => {
           value={globalPrompt}
           onChange={(e) => handlePromptChange(e.target.value)}
           onBlur={handlePromptBlur}
-          placeholder={`You are a versatile AI assistant who can:
-1. Answer questions and explain concepts
-2. Provide suggestions and analysis
-3. Help with planning and organizing ideas
-
-Always respond in the user's language.
-Maintain a friendly and professional conversational tone.`}
+          placeholder={t('global-prompt-example')}
           className="w-full"
         />
       </div>

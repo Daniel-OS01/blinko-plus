@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 
 import { BlinkoStore } from '@/store/blinkoStore';
 import { _ } from '@/lib/lodash';
@@ -16,6 +17,7 @@ type IProps = {
 }
 
 export const UpdateTag = observer(({ onSave, defaultValue = '', type = 'input' }: IProps) => {
+  const { t } = useTranslation();
   const blinko = RootStore.Get(BlinkoStore)
   const store = RootStore.Local(() => ({
     tagName: ''
@@ -28,7 +30,7 @@ export const UpdateTag = observer(({ onSave, defaultValue = '', type = 'input' }
     {
       type == 'input' ? <Input value={store.tagName} onChange={e => store.tagName = (e.target.value)} />
         : <Select
-          label="Select a tag"
+          label={t('select-one-tag')}
           className="max-w-xs"
           onChange={e => store.tagName = e.target.value}
         >
@@ -43,7 +45,7 @@ export const UpdateTag = observer(({ onSave, defaultValue = '', type = 'input' }
     <Button style={{ width: '30px' }} color="primary" onPress={async () => {
       await onSave?.(store.tagName)
       RootStore.Get(DialogStore).close()
-    }}>Save</Button>
+    }}>{t('save')}</Button>
   </div>
 })
 

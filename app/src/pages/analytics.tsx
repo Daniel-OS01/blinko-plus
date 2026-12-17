@@ -49,7 +49,7 @@ const Analytics = observer(() => {
             </Button>
           </DropdownTrigger>
           <DropdownMenu
-            aria-label="Select month"
+            aria-label={t('select-month')}
             selectionMode="single"
             selectedKeys={[selectedMonth]}
             className="max-h-[400px]"

@@ -69,7 +69,7 @@ export const allSettings: SettingItem[] = [
   },
   {
     key: 'ai',
-    title: 'AI',
+    title: 'ai',
     icon: 'hugeicons:ai-beautify',
     component: <AiSetting />,
     requireAdmin: true,
@@ -166,6 +166,7 @@ const Page = observer(() => {
     if (blinkoStore.searchText) {
       const lowerSearchText = blinkoStore.searchText.toLowerCase();
       const filteredSettings = settings.filter((setting) =>
+        t(setting.title).toLowerCase().includes(lowerSearchText) ||
         setting.title.toLowerCase().includes(lowerSearchText) ||
         setting.keywords?.some((keyword) => keyword.toLowerCase().includes(lowerSearchText))
       );

@@ -1,3 +1,4 @@
+import i18n from '@/lib/i18n';
 import { streamApi } from '@/lib/trpc'
 import { type RestoreResult } from '@shared/lib/types'
 import { RootStore } from '@/store'
@@ -52,7 +53,7 @@ export const ImportProgress = observer(({ filePath }: { filePath: string }) => {
       size="sm"
       radius="sm"
       color="warning"
-      label="Progress"
+      label={t('progress-label')}
       value={store.value}
       showValueLabel={true}
     />
@@ -71,7 +72,7 @@ export const ImportProgress = observer(({ filePath }: { filePath: string }) => {
 
 export const ShowBlinkoProgressDialog = async (filePath: string) => {
   RootStore.Get(DialogStore).setData({
-    title: 'Import Progress',
+    title: i18n.t('import-progress'),
     content: <ImportProgress filePath={filePath} />,
     isOpen: true,
     size: 'lg',

@@ -27,7 +27,7 @@ const formatTestResults = (result: any, t: (key: string) => string): string => {
 
   if (result?.capabilities?.embedding?.success) {
     const dimensions = result.capabilities.embedding.dimensions || 0;
-    details.push(`${dimensions} dimensions`);
+    details.push(`${dimensions} ${t('dimensions')}`);
   }
 
   if (result?.capabilities?.audio?.success) {
@@ -103,7 +103,7 @@ export default observer(function ProviderCard({ provider }: ProviderCardProps) {
           className='text-white'
           color={CAPABILITY_COLORS[capability as keyof ModelCapabilities]}
         >
-          {CAPABILITY_LABELS[capability as keyof ModelCapabilities]}
+          {t(CAPABILITY_LABELS[capability as keyof ModelCapabilities])}
         </Chip>
       ));
   };
@@ -141,7 +141,7 @@ export default observer(function ProviderCard({ provider }: ProviderCardProps) {
                 RootStore.Get(DialogStore).setData({
                   isOpen: true,
                   size: isMobile ? 'full' : '2xl',
-                  title: 'Edit Provider',
+                  title: t('edit-provider'),
                   content: <ProviderDialogContent provider={provider} />,
                 });
               }}
@@ -179,7 +179,7 @@ export default observer(function ProviderCard({ provider }: ProviderCardProps) {
                   RootStore.Get(DialogStore).setData({
                     isOpen: true,
                     size: isMobile ? 'full' : '2xl',
-                    title: `Add Model to ${provider.title}`,
+                    title: t('add-model-to', { provider: provider.title }),
                     content: <ModelDialogContent model={{
                       id: 0,
                       providerId: provider.id,
@@ -231,7 +231,7 @@ export default observer(function ProviderCard({ provider }: ProviderCardProps) {
                       RootStore.Get(DialogStore).setData({
                         isOpen: true,
                         size: isMobile ? 'full' : '3xl',
-                        title: `Add ${model.name} to ${provider.title}`,
+                        title: t('add-named-model', { model: model.name, provider: provider.title }),
                         content: <ModelDialogContent model={{
                           id: 0,
                           providerId: provider.id,
@@ -303,7 +303,7 @@ export default observer(function ProviderCard({ provider }: ProviderCardProps) {
                                 RootStore.Get(DialogStore).setData({
                                   isOpen: true,
                                   size: 'full',
-                                  title: 'Edit Model',
+                                  title: t('edit-model'),
                                   content: <ModelDialogContent model={model} />,
                                 });
                               }}
@@ -372,7 +372,7 @@ export default observer(function ProviderCard({ provider }: ProviderCardProps) {
                               RootStore.Get(DialogStore).setData({
                                 isOpen: true,
                                 size: '3xl',
-                                title: 'Edit Model',
+                                title: t('edit-model'),
                                 content: <ModelDialogContent model={model} />,
                               });
                             }}

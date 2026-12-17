@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef, useState } from 'react';
 import mermaid from 'mermaid';
 import { PhotoProvider, PhotoView } from 'react-photo-view';
@@ -7,6 +8,7 @@ interface MermaidWrapperProps {
 }
 
 export const MermaidWrapper: React.FC<MermaidWrapperProps> = ({ content }) => {
+  const { t } = useTranslation();
   const elementRef = useRef<HTMLDivElement>(null);
   const [svgUrl, setSvgUrl] = useState<string>('');
 
@@ -41,7 +43,7 @@ export const MermaidWrapper: React.FC<MermaidWrapperProps> = ({ content }) => {
       {svgUrl && (
         <PhotoProvider>
           <PhotoView src={svgUrl}>
-            <img src={svgUrl} alt="mermaid diagram" style={{ width: '100%' }} />
+            <img src={svgUrl} alt={t('mermaid-diagram')} style={{ width: '100%' }} />
           </PhotoView>
         </PhotoProvider>
       )

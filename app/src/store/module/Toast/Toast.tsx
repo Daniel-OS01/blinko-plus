@@ -1,3 +1,4 @@
+import { serverMessage } from '@/lib/serverMessage';
 import { Store } from "@/store/standard/base";
 import toast, { Toaster } from "react-hot-toast";
 import { Progress } from "@heroui/react";
@@ -134,7 +135,7 @@ export class ToastPlugin implements Store {
     toast.success(str, { icon: '👏' })
   };
   error(str: string) {
-    toast.error(this.splitTextIntoLines(str, 60))
+    toast.error(this.splitTextIntoLines(serverMessage(str || i18n.t('operation-failed')), 60))
   };
   loading = toast.loading;
   custom = toast.custom;

@@ -1,3 +1,4 @@
+import { serverMessage } from '@/lib/serverMessage';
 import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ShowTwoFactorModal } from '@/components/Common/TwoFactorModal';
@@ -26,7 +27,7 @@ export default function OAuthCallback() {
       const pending = pendingTwoFactor(userStore.tokenData.value);
       if (!pending) {
         RootStore.Get(ToastPlugin).error(t('verification-failed'));
-        return { ok: false, error: 'Invalid or expired login challenge' };
+        return { ok: false, error: t('invalid-login-challenge') };
       }
 
       const res = await signIn('oauth-2fa', {
@@ -56,7 +57,7 @@ export default function OAuthCallback() {
       return res;
     } catch (error) {
       RootStore.Get(ToastPlugin).error(t('verification-failed'));
-      return { ok: false, error: 'Failed to verify code' };
+      return { ok: false, error: t('verify-code-error') };
     }
   };
 
@@ -78,7 +79,7 @@ export default function OAuthCallback() {
           setError(errorMsg);
           setShowReturnButton(true);
           setIsLoading(false);
-          RootStore.Get(ToastPlugin).error(`${t('login-failed')}: ${errorMsg}`);
+          RootStore.Get(ToastPlugin).error(`${t('login-failed')}: ${serverMessage(errorMsg)}`);
           return;
         }
 
@@ -164,7 +165,7 @@ export default function OAuthCallback() {
 
         setIsLoading(false);
       } catch (error) {
-        setError('handle oauth callback error');
+        setError(t('login-failed'));
         setShowReturnButton(true);
         setIsLoading(false);
         RootStore.Get(ToastPlugin).error(t('login-failed'));
@@ -189,7 +190,7 @@ export default function OAuthCallback() {
       <div className="flex flex-col items-center justify-center min-h-screen p-4 text-center">
         <div className="mb-4 text-3xl">😢</div>
         <h1 className="text-xl font-bold mb-2">{t('login-failed')}</h1>
-        <p className="text-sm text-red-500 mb-6">{error}</p>
+        <p className="text-sm text-red-500 mb-6">{serverMessage(error)}</p>
         <Button 
           color="primary" 
           onPress={handleReturnToLogin}

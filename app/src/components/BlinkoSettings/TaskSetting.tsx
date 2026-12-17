@@ -168,7 +168,7 @@ const AITasksPanel = observer(() => {
         <span className="font-medium">{t('ai-scheduled-tasks')}</span>
         <Chip size="sm" variant="flat">{aiTasks.length}</Chip>
       </div>
-      <Table shadow="none" className="mb-2" aria-label="AI Scheduled Tasks">
+      <Table shadow="none" className="mb-2" aria-label={t('ai-scheduled-tasks')}>
         <TableHeader>
           <TableColumn>{t('name-db')}</TableColumn>
           <TableColumn>{t('schedule')}</TableColumn>

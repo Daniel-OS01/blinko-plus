@@ -180,8 +180,7 @@ export const AboutSetting = observer(() => {
               className="text-primary flex items-center gap-1"
             >
               <Icon icon="mdi:discord" width="20" />
-              Blinko Community
-            </Link>
+              {t('blinko-community')}</Link>
           }
         />
         <Item

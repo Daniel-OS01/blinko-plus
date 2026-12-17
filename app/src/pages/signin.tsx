@@ -89,7 +89,7 @@ export default function Component() {
         return res;
       } catch (error) {
         console.error('SignIn error:', error);
-        return { ok: false, error: 'Login failed' };
+        return { ok: false, error: t('login-failed') };
       }
     }
   });

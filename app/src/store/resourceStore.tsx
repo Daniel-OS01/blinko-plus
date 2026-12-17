@@ -1,3 +1,4 @@
+import { serverMessage } from '@/lib/serverMessage';
 import { Store } from "./standard/base";
 import { makeAutoObservable } from "mobx";
 import { useLocation, useSearchParams, useNavigate } from "react-router-dom";
@@ -215,7 +216,7 @@ export class ResourceStore implements Store {
                 setNewName(e.target.value);
                 setError('');
               }}
-              errorMessage={error}
+              errorMessage={serverMessage(error)}
               isInvalid={!!error}
             />
             <Button

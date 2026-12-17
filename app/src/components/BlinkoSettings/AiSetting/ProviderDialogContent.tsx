@@ -75,7 +75,7 @@ export default observer(function ProviderDialogContent({ provider }: ProviderDia
       setEditingProvider(prev => ({
         ...prev,
         provider: 'custom',
-        title: 'Custom Provider',
+        title: t('custom-provider'),
         baseURL: 'https://api.example.com/v1'
       }));
     } else {
@@ -149,7 +149,7 @@ export default observer(function ProviderDialogContent({ provider }: ProviderDia
                   </div>
                   <div className="flex-1 min-w-0">
                     <h5 className="font-medium truncate">{template.label}</h5>
-                    <p className="text-xs text-default-500 line-clamp-2">{template.description}</p>
+                    <p className="text-xs text-default-500 line-clamp-2">{t(template.description)}</p>
                   </div>
                   <Icon icon="hugeicons:arrow-right-02" className="w-4 h-4 text-default-400" />
                 </CardBody>
@@ -206,7 +206,7 @@ export default observer(function ProviderDialogContent({ provider }: ProviderDia
         {(editingProvider.provider === 'azure' || editingProvider.provider === 'azureopenai') && (
           <Input
             label={t('api-version')}
-            placeholder="Enter API version (e.g., 2024-02-01)"
+            placeholder={t('api-version-example')}
             value={editingProvider.config?.apiVersion || ''}
             onValueChange={(value) => {
               setEditingProvider(prev => ({

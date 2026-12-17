@@ -1,3 +1,4 @@
+import dayjs from '@/lib/dayjs';
 import { observer } from "mobx-react-lite";
 import { Switch, Input, Tooltip, Textarea } from "@heroui/react";
 import { useTranslation } from "react-i18next";
@@ -321,16 +322,16 @@ export const PerferSetting = observer(() => {
           placeholder={t('select-a-time-format')}
           icon="mingcute:time-line"
           options={[
-            { key: "relative", label: "1 seconds ago" },
+            { key: "relative", label: t('relative-time-example') },
             { key: "YYYY-MM-DD", label: "2024-01-01" },
             { key: "YYYY-MM-DD HH:mm", label: "2024-01-01 15:30" },
             { key: "HH:mm", label: "15:30" },
             { key: "YYYY-MM-DD HH:mm:ss", label: "2024-01-01 15:30:45" },
             { key: "MM-DD HH:mm", label: "03-20 15:30" },
-            { key: "MMM DD, YYYY", label: "Mar 20, 2024" },
-            { key: "MMM DD, YYYY HH:mm", label: "Mar 20, 2024 15:30" },
-            { key: "YYYY-MM-DD, dddd", label: "2024-01-01, Monday" },
-            { key: "dddd, MMM DD, YYYY", label: "Monday, Mar 20, 2024" },
+            { key: "MMM DD, YYYY", label: dayjs('2024-03-20T15:30:00').format('MMM DD, YYYY') },
+            { key: "MMM DD, YYYY HH:mm", label: dayjs('2024-03-20T15:30:00').format('MMM DD, YYYY HH:mm') },
+            { key: "YYYY-MM-DD, dddd", label: dayjs('2024-03-20T15:30:00').format('YYYY-MM-DD, dddd') },
+            { key: "dddd, MMM DD, YYYY", label: dayjs('2024-03-20T15:30:00').format('dddd, MMM DD, YYYY') },
           ]}
           onChange={async (value) => {
             await PromiseCall(api.config.update.mutate({

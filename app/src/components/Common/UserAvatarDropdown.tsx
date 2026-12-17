@@ -30,7 +30,7 @@ export const UserAvatarDropdown = observer(({ onItemClick, collapsed = false, sh
         <div className={`cursor-pointer ${collapsed ? 'flex justify-center' : 'flex items-center gap-2'}`}>
           <div className="relative group">
             {user.image ? (
-              <img src={getBlinkoFileUrl(user.image, { token: user.tokenData.value?.token })} alt="avatar" className={`${collapsed ? 'w-10 h-10' : 'w-8 h-8'} rounded-full object-cover transition-all`} />
+              <img src={getBlinkoFileUrl(user.image, { token: user.tokenData.value?.token })} alt={t('avatar-image')} className={`${collapsed ? 'w-10 h-10' : 'w-8 h-8'} rounded-full object-cover transition-all`} />
             ) : (
               <Image src="/logo.png" width={30} />
             )}
@@ -41,7 +41,7 @@ export const UserAvatarDropdown = observer(({ onItemClick, collapsed = false, sh
           {!collapsed && <span className="font-bold">{user.nickname || user.name}</span>}
         </div>
       </DropdownTrigger>
-      <DropdownMenu aria-label="User Actions">
+      <DropdownMenu aria-label={t('user-actions')}>
         <>
           {base.routerList
             .filter((i) => i.hiddenSidebar)

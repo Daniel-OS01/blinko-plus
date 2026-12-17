@@ -1,3 +1,4 @@
+import i18n from '@/lib/i18n';
 // import { User } from 'next-auth';
 // import { useSession } from 'next-auth/react';
 import { useEffect } from 'react';
@@ -111,7 +112,7 @@ export class UserStore implements Store {
         console.log('Missing user ID for 2FA verification');
         eventBus.emit('user:twoFactorResult', {
           success: false,
-          error: 'Missing user ID'
+          error: i18n.t('missing-user-id')
         });
         return false;
       }
@@ -132,7 +133,7 @@ export class UserStore implements Store {
       console.error('2FA verification failed:', res?.error);
       eventBus.emit('user:twoFactorResult', {
         success: false,
-        error: res?.error || 'Invalid verification code'
+        error: res?.error || i18n.t('invalid-verification-code')
       });
       return false;
     } catch (error) {
@@ -384,7 +385,7 @@ export class UserStore implements Store {
         try {
           await this.handleTwoFactorAuth(code, userId);
         } catch (error) {
-          RootStore.Get(ToastPlugin).error('verification-failed');
+          RootStore.Get(ToastPlugin).error(i18n.t('verification-failed'));
         }
       }, false);
     }
@@ -445,7 +446,7 @@ export class UserStore implements Store {
             navigate('/');
           }
         } else {
-          RootStore.Get(ToastPlugin).error('verification-failed');
+          RootStore.Get(ToastPlugin).error(i18n.t('verification-failed'));
         }
       });
 

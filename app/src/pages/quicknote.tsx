@@ -48,6 +48,10 @@ const QuickNotePage = observer(() => {
   };
 
   useEffect(() => {
+    if (isInTauri()) document.title = t('quicknote.title');
+  }, [t]);
+
+  useEffect(() => {
     // Ensure in create mode
     blinko.isCreateMode = true;
 
@@ -65,11 +69,6 @@ const QuickNotePage = observer(() => {
       console.log('Navigation blocked in quicknote window');
       return;
     };
-
-    // Set page title
-    if (isInTauri()) {
-      document.title = t('quicknote.title');
-    }
 
     // Set body overflow to hidden for full-height layout
     document.body.style.overflow = 'hidden';

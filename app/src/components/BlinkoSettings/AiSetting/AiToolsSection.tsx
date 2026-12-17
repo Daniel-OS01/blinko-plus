@@ -45,7 +45,7 @@ export const AiToolsSection = observer(() => {
         rightContent={
           <Input
             size="sm"
-            label="API key"
+            label={t('api-key')}
             variant="bordered"
             className="w-full md:w-[300px]"
             value={tavilyApiKey}
@@ -80,7 +80,7 @@ export const AiToolsSection = observer(() => {
               size="md"
               step={1}
               color="foreground"
-              label={'value'}
+              label={t('input-value')}
               showSteps={false}
               maxValue={20}
               minValue={1}
