@@ -1,3 +1,4 @@
+import { animationSpeed } from '@/lib/animation';
 import { useEffect, useRef } from 'react';
 import { Swiper, SwiperSlide, } from "swiper/react";
 import "swiper/css";
@@ -95,6 +96,7 @@ const App = observer(() => {
       {
         reviewNotes.length != 0 && <>
           <Swiper
+            speed={animationSpeed.value === 'off' ? 0 : animationSpeed.value === 'fast' ? 90 : 300}
             onSwiper={(swiper) => {
               //@ts-ignore
               swiperRef.current = swiper;

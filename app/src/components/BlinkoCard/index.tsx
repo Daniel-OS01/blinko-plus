@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { observer } from "mobx-react-lite";
 import { BlinkoStore } from '@/store/blinkoStore';
 import { Card } from '@heroui/react';
@@ -7,7 +8,7 @@ import { Note } from '@shared/lib/types';
 import { ShowEditBlinkoModel } from "../BlinkoRightClickMenu";
 import { useMediaQuery } from "usehooks-ts";
 import { _ } from '@/lib/lodash';
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CardBlogBox } from "./cardBlogBox";
 import { NoteContent } from "./noteContent";
 import { helper } from "@/lib/helper";
@@ -20,6 +21,7 @@ import { PluginRender } from "@/store/plugin/pluginRender";
 import { useLocation } from "react-router-dom";
 import { SwipeableCard } from "./SwipeableCard";
 import { api } from "@/lib/trpc";
+import { isCardClick, type Press } from "./cardClick";
 import { FullscreenEditor } from "./FullscreenEditor";
 
 
@@ -43,6 +45,8 @@ interface BlinkoCardProps {
 }
 
 export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, glassEffect = false, forceBlog = false, withoutBoxShadow = false, withoutHoverAnimation = false, className, defaultExpanded = false }: BlinkoCardProps) => {
+  const { t } = useTranslation();
+  const readOnly = isShareMode || blinkoItem.canEdit === false;
   const isPc = useMediaQuery('(min-width: 768px)');
   const blinko = RootStore.Get(BlinkoStore);
   const pluginApi = RootStore.Get(PluginApiStore);
@@ -50,7 +54,7 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
   const [isFullscreenEditorOpen, setIsFullscreenEditorOpen] = useState(false);
 
   // Set isExpand flag to prevent drag when fullscreen editor is open for this note
-  blinkoItem.isExpand = blinko.fullscreenEditorNoteId === blinkoItem.id;
+  blinkoItem.isExpand = isFullscreenEditorOpen;
 
   if (forceBlog) {
     blinkoItem.isBlog = true
@@ -64,25 +68,30 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
   }) || '';
 
 
-  const handleClick = () => {
+  const press = useRef<Press | null>(null);
+  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const start = press.current;
+    press.current = null;
+    if (isShareMode || !isCardClick(e, start)) return;
+    activateCard();
+  };
+
+  const activateCard = () => {
     if (blinko.isMultiSelectMode) {
       blinko.onMultiSelectNote(blinkoItem.id!);
-    } else if (blinkoItem.isBlog && !isShareMode) {
+    } else if (blinkoItem.isBlog) {
       setIsFullscreenEditorOpen(true);
       blinko.fullscreenEditorNoteId = blinkoItem.id!;
+    } else if (!readOnly) {
+      blinko.curSelectedNote = _.cloneDeep(blinkoItem);
+      ShowEditBlinkoModel();
+      FocusEditorFixMobile();
     }
   };
 
   const handleContextMenu = () => {
-    if (isShareMode) return;
+    if (readOnly) return;
     blinko.curSelectedNote = _.cloneDeep(blinkoItem);
-  };
-
-  const handleDoubleClick = (e: React.MouseEvent) => {
-    if (isShareMode) return;
-    blinko.curSelectedNote = _.cloneDeep(blinkoItem);
-    ShowEditBlinkoModel();
-    FocusEditorFixMobile()
   };
 
   const handleSwipePin = () => {
@@ -101,19 +110,18 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
   return (
     <>
       {/* Fullscreen Editor Overlay */}
-      <FullscreenEditor
-        blinkoItem={blinkoItem}
-        isOpen={isFullscreenEditorOpen}
-        onClose={() => setIsFullscreenEditorOpen(false)}
-      />
+      {isFullscreenEditorOpen && (
+        <FullscreenEditor blinkoItem={blinkoItem} onClose={() => setIsFullscreenEditorOpen(false)} />
+      )}
 
       {(() => {
         const cardContent = (
           <div
-            {...(!isShareMode && {
-              onContextMenu: handleContextMenu,
-              onDoubleClick: handleDoubleClick
-            })}
+            onContextMenu={handleContextMenu}
+            onPointerDownCapture={e => {
+              press.current = { x: e.clientX, y: e.clientY };
+            }}
+            onPointerCancel={() => { press.current = null; }}
             onClick={handleClick}
           >
             <Card
@@ -128,13 +136,18 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
               `}
             >
               <div className="w-full">
-                <CardHeader blinkoItem={blinkoItem} blinko={blinko} isShareMode={isShareMode} isExpanded={defaultExpanded} account={account} />
+                {!readOnly && !blinko.isMultiSelectMode && (
+                  <button type="button" className="sr-only focus:not-sr-only" onClick={activateCard}>
+                    {t('edit')} {blinkoItem.title}
+                  </button>
+                )}
+                <CardHeader blinkoItem={blinkoItem} blinko={blinko} isShareMode={readOnly} isExpanded={defaultExpanded} account={account} />
 
                 {blinkoItem.isBlog && (
                   <CardBlogBox blinkoItem={blinkoItem} isExpanded={defaultExpanded} />
                 )}
 
-                {!blinkoItem.isBlog && <NoteContent blinkoItem={blinkoItem} blinko={blinko} isExpanded={defaultExpanded} isShareMode={isShareMode} />}
+                {!blinkoItem.isBlog && <NoteContent blinkoItem={blinkoItem} blinko={blinko} isExpanded={defaultExpanded} isShareMode={readOnly} />}
 
                 {/* Custom Footer Slots */}
                 {pluginApi.customCardFooterSlots
@@ -148,6 +161,7 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
                   .map((slot) => (
                     <div
                       key={slot.name}
+                      data-card-control
                       className={`mt-4 ${slot.className || ''}`}
                       style={slot.style}
                       onClick={slot.onClick}
@@ -160,7 +174,7 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
                     </div>
                   ))}
 
-                <CardFooter blinkoItem={blinkoItem} blinko={blinko} isShareMode={isShareMode} />
+                <CardFooter blinkoItem={blinkoItem} blinko={blinko} isShareMode={readOnly} />
                 {!blinko.config.value?.isHideCommentInCard && blinkoItem.comments && blinkoItem.comments.length > 0 && (
                   <SimpleCommentList blinkoItem={blinkoItem} />
                 )}
@@ -169,14 +183,14 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
           </div>
         );
 
-        const wrappedContent = isShareMode ? cardContent : (
+        const wrappedContent = readOnly ? cardContent : (
           <ContextMenuTrigger id="blink-item-context-menu">
             {cardContent}
           </ContextMenuTrigger>
         );
 
         // On mobile, wrap with SwipeableCard for swipe actions
-        if (!isPc && !isShareMode) {
+        if (!isPc && !readOnly) {
           return (
             <SwipeableCard
               onPin={handleSwipePin}

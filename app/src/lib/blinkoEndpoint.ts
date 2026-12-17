@@ -4,6 +4,10 @@ export function getBlinkoFileUrl(path: string, options: FileUrlOptions = {}): st
     return fileUrl(path, getBlinkoEndpoint('/'), options);
 }
 
+export function getBlinkoShareUrl(shareId: string): string {
+    return getBlinkoEndpoint('share/' + shareId);
+}
+
 export function getBlinkoEndpoint(path: string = ''): string {
     try {
         const blinkoEndpoint = window.localStorage.getItem('blinkoEndpoint')

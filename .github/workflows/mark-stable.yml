@@ -1,39 +1,52 @@
-name: Mark Stable Version
+name: Mark Docker image stable
 
 on:
   workflow_dispatch:
     inputs:
+      registry:
+        description: Container registry
+        type: choice
+        options: [dockerhub, ghcr]
+        default: dockerhub
       version:
-        description: 'stable tag version (such as: 1.2.3)'
+        description: Published Docker version (for example 2.8.9 or v2.8.9)
         required: true
         type: string
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   tag-stable:
+    if: github.repository == 'Daniel-OS01/blinko-plus' && github.ref == 'refs/heads/main'
+    environment: main
     runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ inputs.registry == 'ghcr' && 'ghcr.io/daniel-os01/blinko-plus' || 'daniel3252/blinko-plus' }}
     steps:
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v4
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@v3
+          ref: ${{ github.sha }}
+          path: tools
+          sparse-checkout: .github/actions/registry-login
+          persist-credentials: false
+      - name: Check credentials and sign in to selected registries
+        uses: ./tools/.github/actions/registry-login
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Create and Push Multi-arch Manifests
+          registry: ${{ inputs.registry }}
+          docker_username: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_USERNAME || '' }}
+          docker_password: ${{ inputs.registry != 'ghcr' && secrets.DOCKER_PASSWORD || '' }}
+      - name: Promote an existing multi-platform release
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          # Docker Hub
-          docker buildx imagetools create -t blinkospace/blinko:stable \
-            blinkospace/blinko:${{ inputs.version }}
-          
-          # GitHub Container Registry
-          docker buildx imagetools create -t ghcr.io/blinko-space/blinko:stable \
-            ghcr.io/blinko-space/blinko:${{ inputs.version }} 
+          set -euo pipefail
+          normalized_version="${VERSION#v}"
+          [[ "$normalized_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected a published release version"; exit 1; }
+          docker buildx imagetools inspect --raw "$IMAGE:$normalized_version" |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64","arm64"])'
+          docker buildx imagetools create -t "$IMAGE:stable" "$IMAGE:$normalized_version"
+          docker buildx imagetools inspect "$IMAGE:stable"

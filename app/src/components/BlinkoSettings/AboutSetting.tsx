@@ -16,6 +16,8 @@ import { ToastPlugin } from "@/store/module/Toast/Toast";
 import { UpdateProgressDialog } from "@/components/Common/UpdateProgressDialog";
 
 
+const updatesEnabled = packageJson.plugins.updater.endpoints.length > 0;
+
 export const AboutSetting = observer(() => {
   const { t } = useTranslation();
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
@@ -39,8 +41,10 @@ export const AboutSetting = observer(() => {
 
   useEffect(() => {
     store.serverVersion.call()
-    store.latestServerVersion.call()
-    store.latestClientVersion.call()
+    if (updatesEnabled) {
+      store.latestServerVersion.call()
+      store.latestClientVersion.call()
+    }
   }, [])
 
   const clearBrowserCache = async () => {
@@ -103,7 +107,7 @@ export const AboutSetting = observer(() => {
               >
                 {t('server')}: v{store.serverVersion.value}
               </Chip>
-              {store.latestServerVersion.value != '' && store.latestServerVersion.value != store.serverVersion.value && (
+              {updatesEnabled && store.latestServerVersion.value != '' && store.latestServerVersion.value != store.serverVersion.value && (
                 <Chip
                   classNames={{
                     base: "bg-gradient-to-br from-indigo-500 to-pink-500 border-small border-white/50 shadow-pink-500/30",
@@ -132,7 +136,7 @@ export const AboutSetting = observer(() => {
                 </Chip>
               }
 
-              {store.latestClientVersion.value != '' && store.latestClientVersion.value != packageJson.version && (
+              {updatesEnabled && store.latestClientVersion.value != '' && store.latestClientVersion.value != packageJson.version && (
                 <Chip
                   classNames={{
                     base: "bg-gradient-to-br from-indigo-500 to-pink-500 border-small border-white/50 shadow-pink-500/30",

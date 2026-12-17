@@ -1,4 +1,9 @@
 {
+  "autosave-pending": "הפתק נשמר במכשיר. הסנכרון ינסה שוב אוטומטית.",
+  "autosave-storage-error": "אין אפשרות לשמור במכשיר. יש להשאיר את העורך פתוח עד לסיום הסנכרון.",
+  "autosave-conflict": "הפתק השתנה במכשיר אחר. הטיוטה שמורה כאן. יש לפתוח את הפתק מחדש ולבדוק אותו לפני השמירה.",
+  "autosave-upload": "ממתינים לסיום העלאת הקבצים.",
+  "leave-note-editor": "לצאת מהעריכה? שינויים שלא נשמרו בקבצים המצורפים, בהפניות או בהגדרות הפתק יאבדו.",
   "hello": "שלום",
   "blinko": "Blinko",
   "notes": "פתקים",
@@ -1068,5 +1073,9 @@
   "file-move-error": "העברת הקבצים נכשלה",
   "folder-delete-error": "מחיקת התיקייה נכשלה",
   "file-delete-error": "מחיקת הקובץ נכשלה",
-  "connection-test-error": "בדיקת החיבור נכשלה"
+  "connection-test-error": "בדיקת החיבור נכשלה",
+  "animation-speed": "מהירות האנימציות",
+  "animation-normal": "רגילה",
+  "animation-fast": "מהירה",
+  "animation-off": "ללא אנימציות"
 }

@@ -10,6 +10,9 @@ const blinko = {
   editContentStorage: drafts, editAttachmentsStorage: { list: [], removeByFind() {} },
   upsertNote: { loading: {}, call: async data => { saved = data; return succeed ? { id: 7 } : undefined; } },
 };
+const { NoteAutosaves } = await import('../src/store/noteAutosave');
+const storage = new Map();
+globalThis.localStorage = { getItem: key => storage.get(key), setItem: (key,v) => storage.set(key,v), removeItem: key => storage.delete(key) };
 const react = await import('react');
 mock.module('react', () => ({ ...react, useEffect() {}, useRef: current => ({ current }) }));
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) }));
@@ -24,6 +27,11 @@ const { BlinkoEditor } = await import('../src/components/BlinkoEditor');
 for (const mode of ['create', 'edit']) {
   for (succeed of [true, false]) {
     closed = false;
+    storage.clear();
+    blinko.autosaves = new NoteAutosaves({
+      account: () => 'test', write: blinko.upsertNote.call, acknowledged() {}, warn() {},
+      findCreation: async () => undefined, read: async () => '',
+    });
     blinko.curSelectedNote = { id: 7, content: 'שורה ראשונה' };
     blinko.noteContent = 'שורה ראשונה';
     const editor = BlinkoEditor({ mode, onSended: () => { closed = true; } }).props.children.props;

@@ -1,0 +1,193 @@
+import type { NoteType } from '@shared/lib/types';
+
+export type Snapshot = {
+  content: string;
+  type: NoteType;
+  references: number[];
+  attachments: { name: string; path: string; size: number; type: string }[];
+  metadata?: Record<string, unknown>;
+};
+type Pending = { data: Snapshot; id?: number; token: string; attempted?: boolean; base?: string };
+type Host = {
+  account(): string;
+  write(data: Snapshot & { id?: number }): Promise<{ id: number }>;
+  findCreation(token: string): Promise<number | undefined>;
+  read(id: number): Promise<string | undefined>;
+  acknowledged(id: number, data: Snapshot, created: boolean, closed: boolean): void;
+  warn(key: string): void;
+};
+
+// One writer per note. Only the newest unsent version is needed while a request is in flight.
+export class NoteAutosaves {
+  private writers = new Map<string, NoteWriter>();
+  constructor(private host: Host) {}
+
+  open(id?: number, base?: string) {
+    const account = String(this.host.account() || '');
+    if (!account) throw new Error('Sign in before saving');
+    const key = 'blinko:pending:' + account + ':' + (id ?? 'new');
+    let writer = this.writers.get(key);
+    if (!writer) {
+      writer = new NoteWriter(key, account, this.host, id, base, () => this.writers.delete(key));
+      this.writers.set(key, writer);
+    }
+    return writer;
+  }
+
+  resume() {
+    const prefix = 'blinko:pending:' + this.host.account() + ':';
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(prefix)) continue;
+        const suffix = key.slice(prefix.length);
+        if (suffix === 'new' || /^\d+$/.test(suffix)) this.open(suffix === 'new' ? undefined : Number(suffix));
+      }
+    } catch { this.host.warn('autosave-storage-error'); }
+    for (const writer of this.writers.values()) writer.flush();
+  }
+}
+
+class NoteWriter {
+  private pending?: Pending;
+  private running?: Promise<boolean>;
+  private timer?: ReturnType<typeof setTimeout>;
+  private retry = 0;
+  private firstChange = 0;
+  private durable = true;
+  private last = '';
+  private recovering = false;
+  private finished = false;
+  private token: string = crypto.randomUUID();
+  private attempted = false;
+  private originalId?: number;
+
+  constructor(private key: string, private account: string, private host: Host,
+    private id: number | undefined, private base: string | undefined, private release: () => void) {
+    this.originalId = id;
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const item: Pending = JSON.parse(raw);
+        if (!item.token || typeof item.data?.content !== 'string' || (id && item.id !== id)) throw Error();
+        this.pending = item;
+        this.token = item.token;
+        this.id = item.id;
+        this.base = item.base;
+        this.attempted = !!item.attempted;
+        this.recovering = true;
+        this.finished = true;
+      }
+    } catch { host.warn('autosave-storage-error'); }
+  }
+
+  get saved() { return !this.pending && !!this.last; }
+  attach() { this.finished = false; }
+
+  private persist() {
+    try {
+      localStorage.setItem(this.key, JSON.stringify(this.pending));
+      return true;
+    } catch {
+      this.host.warn('autosave-storage-error');
+      return false;
+    }
+  }
+
+  stage(data: Snapshot, reviewed = false) {
+    if (reviewed) this.recovering = false;
+    if (!this.pending) this.retry = 0;
+    this.attach();
+    const json = JSON.stringify(data);
+    if (this.pending && JSON.stringify(this.pending.data) === json) return this.durable;
+    if (!this.pending && json === this.last) return true;
+    if (!this.id && !this.attempted && !data.content.trim() && !data.attachments.length) {
+      this.pending = undefined;
+      clearTimeout(this.timer);
+      try { localStorage.removeItem(this.key); } catch { return false; }
+      return true;
+    }
+    this.pending = { data: JSON.parse(json), token: this.token, id: this.id, attempted: this.attempted, base: this.base };
+    this.durable = this.persist();
+    clearTimeout(this.timer);
+    // Long uninterrupted typing still reaches the server at least every few seconds.
+    this.firstChange ||= Date.now();
+    this.timer = setTimeout(() => this.flush(), Math.min(450, Math.max(0, this.firstChange + 3000 - Date.now())));
+    return this.durable;
+  }
+
+  finish() {
+    this.finished = true;
+    if (!this.pending && !this.running) this.release();
+    else void this.flush();
+  }
+
+  flush(): Promise<boolean> {
+    clearTimeout(this.timer);
+    this.firstChange = 0;
+    if (this.running) return this.running;
+    if (!this.pending) return Promise.resolve(true);
+    this.running = this.drain().finally(() => {
+      this.running = undefined;
+      if (this.finished && !this.pending) this.release();
+    });
+    return this.running;
+  }
+
+  private async drain() {
+    try {
+      while (this.pending) {
+        if (String(this.host.account()) !== this.account) return false;
+        const item = this.pending;
+        if (this.recovering) {
+          const raw = localStorage.getItem(this.key);
+          if (!raw || JSON.parse(raw).token !== this.token) return false;
+        }
+        if (globalThis.navigator?.onLine === false) throw Error('Offline');
+        if (!this.id && this.attempted) this.id = await this.host.findCreation(this.token);
+        if (this.recovering && this.originalId && this.base !== undefined) {
+          const remote = await this.host.read(this.originalId);
+          if (remote !== this.base && remote !== item.data.content) {
+            this.host.warn('autosave-conflict');
+            return false;
+          }
+        }
+        this.recovering = false;
+        if (String(this.host.account()) !== this.account) return false;
+        if (!this.id) {
+          this.attempted = item.attempted = true;
+          this.persist();
+        }
+        const result = await this.host.write({
+          ...item.data, id: this.id,
+          metadata: this.originalId ? item.data.metadata : { ...item.data.metadata, blinkoDraftId: this.token },
+        });
+        if (!result?.id || (this.id && this.id !== result.id)) throw Error('Save not acknowledged');
+        this.id = result.id;
+        this.base = item.data.content;
+        this.last = JSON.stringify(item.data);
+        this.retry = 0;
+        if (this.pending !== item) {
+          this.pending.id = result.id;
+          this.pending.base = this.base;
+          this.persist();
+          continue;
+        }
+        this.pending = undefined;
+        this.durable = true;
+        try {
+          const raw = localStorage.getItem(this.key);
+          if (raw && JSON.parse(raw).token === this.token) localStorage.removeItem(this.key);
+        } catch { this.host.warn('autosave-storage-error'); }
+        if (String(this.host.account()) === this.account) {
+          this.host.acknowledged(result.id, item.data, !this.originalId, this.finished);
+        }
+      }
+      return true;
+    } catch {
+      if (!this.retry) this.host.warn('autosave-pending');
+      clearTimeout(this.timer);
+      if (this.retry < 3) this.timer = setTimeout(() => this.flush(), [2000, 6000, 15000][this.retry++]);
+      return false;
+    }
+  }
+}

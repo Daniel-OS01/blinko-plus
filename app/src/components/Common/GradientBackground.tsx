@@ -1,3 +1,4 @@
+import { animationSpeed } from '@/lib/animation';
 import { ReactNode, Component, ErrorInfo } from 'react';
 import React from 'react'
 import { ShaderGradientCanvas, ShaderGradient } from '@shadergradient/react';
@@ -36,7 +37,9 @@ export const GradientBackground = ({ children, className }: GradientBackgroundPr
 
   return (
     <div className={cn("relative w-full h-[100vh]", className)}>
-      <GradientErrorBoundary>
+      {animationSpeed.value === 'off' ? (
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-500 to-purple-600" />
+      ) : <GradientErrorBoundary>
         <ShaderGradientCanvas
           style={{
             position: 'absolute',
@@ -80,7 +83,7 @@ export const GradientBackground = ({ children, className }: GradientBackgroundPr
               />
           }
         </ShaderGradientCanvas>
-      </GradientErrorBoundary>
+      </GradientErrorBoundary>}
       <div className="relative z-10 w-full h-full">
         {children}
       </div>

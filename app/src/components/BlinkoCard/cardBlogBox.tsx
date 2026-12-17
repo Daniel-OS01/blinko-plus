@@ -1,10 +1,12 @@
-import { Image } from '@heroui/react';
+import { observer } from 'mobx-react-lite';
+import { BaseStore } from '@/store/baseStore';
+import { contentDirection } from '@/lib/textDirection';
 import { Note } from '@shared/lib/types';
 import { helper } from '@/lib/helper';
 import { RootStore } from '@/store/root';
 import { useNavigate } from 'react-router-dom';
 import { BlinkoStore } from '@/store/blinkoStore';
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface BlogContentProps {
   blinkoItem: Note & {
@@ -27,7 +29,10 @@ const gradientPairs: [string, string][] = [
   ['#4B134F', '#C94B4B'],
 ];
 
-export const CardBlogBox = ({ blinkoItem, isExpanded }: BlogContentProps) => {
+export const CardBlogBox = observer(({ blinkoItem, isExpanded }: BlogContentProps) => {
+  const title = blinkoItem.title?.replace(/#/g, '').replace(/\*/g, '') ?? '';
+  const content = blinkoItem.content?.replace(blinkoItem.title ?? '', '').replace(/#/g, '').replace(/\*/g, '') ?? '';
+  const direction = RootStore.Get(BaseStore).textDirection.value;
   const navigate = useNavigate();
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentHeight, setContentHeight] = useState<number>(112);
@@ -61,12 +66,12 @@ export const CardBlogBox = ({ blinkoItem, isExpanded }: BlogContentProps) => {
           width: '100%'
         }}
       >
-        <div className={`font-bold mb-1 line-clamp-2 ${isExpanded ? 'text-lg' : 'text-md'}`}>
-          {blinkoItem.title?.replace(/#/g, '').replace(/\*/g, '')}
+        <div dir={contentDirection(title, direction)} className={`text-start font-bold mb-1 line-clamp-2 ${isExpanded ? 'text-lg' : 'text-md'}`}>
+          {title}
         </div>
-        <div className={`text-desc flex-1 ${isExpanded ? 'text-sm' : 'text-sm'} line-clamp-4`}
+        <div dir={contentDirection(content.slice(0, 512), direction)} className={`text-start text-desc flex-1 ${isExpanded ? 'text-sm' : 'text-sm'} line-clamp-4`}
         >
-          {blinkoItem.content?.replace(blinkoItem.title ?? '', '').replace(/#/g, '').replace(/\*/g, '')}
+          {content}
         </div>
         {
           !!blinkoItem?.tags?.length && blinkoItem?.tags?.length > 0 && (
@@ -94,4 +99,4 @@ export const CardBlogBox = ({ blinkoItem, isExpanded }: BlogContentProps) => {
       </div>
     </div>
   );
-};
+});

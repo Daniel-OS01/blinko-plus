@@ -24,24 +24,47 @@ const bundle = await build({
       import { TableWrapper } from './app/src/components/Common/MarkdownRender/TableWrapper';
       import { createElement } from 'react';
       import { createRoot } from 'react-dom/client';
+      import { CardBlogBox } from './app/src/components/BlinkoCard/cardBlogBox';
+      const card = createRoot(document.getElementById('card'));
+      export function renderCard(title, content, direction) {
+        window.preference = direction;
+        card.render(createElement(CardBlogBox, { blinkoItem: { title, content } }));
+      }
       function Note({ direction }) {
         return createElement('div', { ref: useTextDirection(direction), className: 'markdown-body' });
       }
       const table = createRoot(document.getElementById('table'));
       export const renderTable = () => table.render(createElement(TableWrapper));
+      function EditorHost() {
+        return createElement('div', { ref: useTextDirection('auto'), id: 'editor' });
+      }
+      const editorHost = createRoot(document.getElementById('editor-host'));
+      editorHost.render(createElement(EditorHost));
       const root = createRoot(document.getElementById('note'));
       export const renderNote = direction => root.render(createElement(Note, { direction }));
     `,
     resolveDir: process.cwd(),
   },
+  tsconfig: 'app/tsconfig.json', jsx: 'automatic',
+  plugins: [{ name: 'isolate-card', setup(build) {
+    const mocks = {
+      '@/store/root': 'export const RootStore = { Get: () => ({ textDirection: { value: window.preference } }) }',
+      '@/store/baseStore': 'export class BaseStore {}',
+      '@/store/blinkoStore': 'export class BlinkoStore {}',
+      '@/lib/helper': 'export const helper = {}',
+      'react-router-dom': 'export const useNavigate = () => () => {}',
+    };
+    build.onResolve({ filter: /.*/ }, ({ path }) => Object.hasOwn(mocks, path) ? { path, namespace: 'mock' } : undefined);
+    build.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path }) => ({ contents: mocks[path] }));
+  } }],
   bundle: true, write: false, globalName: 'testApp',
 });
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
 try {
   const page = await browser.newPage();
   await page.route('**/*', route => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<html dir="rtl"><div id="editor"></div><div id="note"></div><div id="table"></div>' });
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<html dir="rtl"><div id="editor-host"></div><div id="note"></div><div id="table"></div><div id="card"></div>' });
     if (path.startsWith('/locales/he-IL/')) return route.fulfill({ status: 404 });
     if (path.startsWith('/locales/')) return route.fulfill({ path: 'app/public' + path });
     if (path.startsWith('/dist/')) return route.fulfill({ path: 'node_modules/vditor' + path });
@@ -74,6 +97,21 @@ try {
   await page.addStyleTag({ path: 'app/src/styles/vditor.css' });
   await page.addStyleTag({ path: 'app/src/styles/github-markdown.css' });
   await page.addStyleTag({ path: 'app/src/styles/direction.css' });
+  for (const [title, preview, preference, titleDir, previewDir = titleDir] of [
+    ['API מדריך למתחילים', 'Project notes\nכמה שורות בעברית על העבודה בגינה', 'auto', 'rtl'],
+    ['English', 'Mostly English with שלום', 'auto', 'ltr'],
+    ['כותרת', 'English preview', 'auto', 'rtl', 'ltr'],
+    ['Title', 'תקציר בעברית', 'auto', 'ltr', 'rtl'],
+    ['כותרת', 'תוכן', 'ltr', 'ltr'],
+    ['English', 'Some text', 'rtl', 'rtl'],
+  ]) {
+    await page.evaluate(args => testApp.renderCard(...args), [title, preview, preference]);
+    await page.waitForFunction(([title, titleDir, previewDir]) => {
+      const fields = document.querySelectorAll('.blog-content > div');
+      return fields.length === 2 && fields[0].textContent === title &&
+        getComputedStyle(fields[0]).direction === titleDir && getComputedStyle(fields[1]).direction === previewDir;
+    }, [title, titleDir, previewDir], { timeout: 3000 });
+  }
   await page.evaluate(() => testApp.renderNote('auto'));
   const note = page.locator('.markdown-body');
   await note.evaluate(el => {
@@ -88,6 +126,48 @@ try {
   await page.waitForSelector('.markdown-body p[dir=auto]');
   await note.locator('p').first().evaluate(el => { el.textContent = 'English'; });
   assert.deepEqual(await directions(), ['ltr', 'ltr', 'rtl', 'ltr']);
+  await page.evaluate(() => { document.documentElement.dir = 'ltr'; });
+  await page.addStyleTag({ content: 'li::marker { color: rgb(255, 0, 0) }' });
+  // Measure painted markers. A correctly aligned paragraph alone can hide a
+  // bullet stranded at the opposite edge or clipped by an overflow container.
+  async function checkMarkers(container, thirdIsRtl = false) {
+    const png = (await page.screenshot()).toString('base64');
+    const checks = await container.evaluate(async (root, png) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + png;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return [...root.querySelectorAll('li')].map(item => {
+        const rtl = getComputedStyle(item).direction === 'rtl';
+        const box = item.getBoundingClientRect();
+        const task = item.querySelector(':scope > input');
+        if (task) {
+          const rect = task.getBoundingClientRect();
+          return [rtl, rtl ? rect.left >= box.right : rect.right <= box.left];
+        }
+        const height = parseFloat(getComputedStyle(item).lineHeight) || 20;
+        const pixels = ctx.getImageData(rtl ? box.right : box.left - 32, box.top, 32, height).data;
+        return [rtl, pixels.some((r, i) => i % 4 === 0 && r > 180 && pixels[i + 1] < 140 && pixels[i + 2] < 140)];
+      });
+    }, png);
+    assert.deepEqual(checks, [[true, true], [true, true], [thirdIsRtl, true], [true, true]]);
+  }
+  await note.evaluate(el => {
+    el.style.overflow = 'hidden';
+    el.innerHTML = '<ul><li><p>API בדיקת כיוון בעברית</p><ol><li>מספר</li></ol></li>' +
+      '<li><p>English</p></li><li class="task-list-item"><input type="checkbox">משימה</li></ul>';
+  });
+  await checkMarkers(note);
+  await note.locator('p').first().evaluate(p => { p.firstChild.data = 'English'; });
+  assert.equal(await note.locator('li').first().getAttribute('dir'), 'ltr');
+  await note.evaluate(el => {
+    el.innerHTML = '<p>English</p><p>English</p><ul><li>משימה</li></ul><pre><code>foo()</code></pre>';
+    document.documentElement.dir = 'rtl';
+  });
   await page.addScriptTag({ path: 'node_modules/vditor/dist/index.min.js' });
   // Android keyboards can leave the final word in composition until focus changes.
   await page.evaluate(async () => {
@@ -117,10 +197,10 @@ try {
       const editor = await new Promise(resolve => {
         const instance = new Vditor('editor', {
           mode, cdn: location.origin, lang: 'en_US', cache: { enable: false },
+          value: 'שלום Blinko\n\nEnglish שלום\n\n- [ ] משימה\n\n```js\nconst x = 1;\n```',
           after: () => resolve(instance),
         });
       });
-      editor.setValue('שלום Blinko\n\nEnglish שלום\n\n- [ ] משימה\n\n```js\nconst x = 1;\n```');
       const original = editor.getValue();
       const root = document.querySelector('.vditor-' + mode);
       const dirs = [];
@@ -139,9 +219,43 @@ try {
           if (!root.querySelector('li input[type=checkbox]')) throw Error('Task checkbox missing');
         }
       }
-      editor.destroy();
+      if (mode === 'sv') {
+        const container = document.getElementById('editor');
+        container.classList.add('fullscreen-editor');
+        container.style.height = '300px';
+        editor.setValue('שלום Blinko\n\n'.repeat(100));
+        for (const preview of ['block', 'none']) {
+          container.querySelector('.vditor-preview').style.display = preview;
+          if (getComputedStyle(root).overflowY !== 'auto' || root.scrollHeight <= root.clientHeight) {
+            throw Error('Fullscreen source must scroll with preview ' + preview);
+          }
+          root.scrollTop = 50;
+          if (!root.scrollTop) throw Error('Source did not scroll');
+        }
+      }
+      window.editorInstance = editor;
       return dirs;
     }, mode);
+    if (mode !== 'sv') {
+      await page.evaluate(mode => {
+        document.documentElement.dir = 'ltr';
+        window.editorInstance.setValue('- API בדיקת כיוון בעברית\n  1. מספר\n- English\n- [ ] משימה');
+        document.getElementById('editor').dataset.textDirection = 'auto';
+      }, mode);
+      const editor = page.locator('.vditor-' + mode);
+      await checkMarkers(editor);
+      const english = editor.locator('li').nth(2);
+      await english.click();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText(' עכשיו כותבים בעברית');
+      await page.waitForFunction(mode => {
+        const item = document.querySelectorAll('.vditor-' + mode + ' li')[2];
+        return item?.textContent.includes('עכשיו') && getComputedStyle(item).direction === 'rtl';
+      }, mode, { timeout: 3000 });
+      await checkMarkers(editor, true);
+      await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
+    }
+    await page.evaluate(() => window.editorInstance.destroy());
     assert.deepEqual(result, [['rtl', 'ltr'], ['rtl', 'rtl'], ['ltr', 'ltr']], mode);
   }
   await page.evaluate(async () => { await testApp.i18n.changeLanguage('en'); });

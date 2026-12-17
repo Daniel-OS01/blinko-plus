@@ -1,32 +1,30 @@
-name: 'translator'
+name: Translate new issues and discussions
+
+# Opt in with the repository variable ENABLE_TRANSLATOR=true.
+# Exclude comments and PRs entirely so review bots cannot start workflow runs.
 on:
   issues:
-    types: [opened, edited]
-  issue_comment:
-    types: [created, edited]
+    types: [opened]
   discussion:
-    types: [created, edited]
-  discussion_comment:
-    types: [created, edited]
-  pull_request_target:
-    types: [opened, edited]
-  pull_request_review_comment:
-    types: [created, edited]
-  workflow_dispatch:
+    types: [created]
+
+permissions: {}
+
 jobs:
   translate:
-    if: github.event.repository.private == false
+    if: >-
+      vars.ENABLE_TRANSLATOR == 'true' &&
+      !github.event.repository.private &&
+      github.event.sender.type == 'User'
     permissions:
-      contents: read
       issues: write
       discussions: write
-      pull-requests: write
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: lizheming/github-translate-action@main
+      - uses: lizheming/github-translate-action@b657888aa452b4b40f493836fa4477f6b66a23e5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          IS_MODIFY_TITLE: true
-          APPEND_TRANSLATION: true
+          IS_MODIFY_TITLE: 'true'
+          APPEND_TRANSLATION: 'true'

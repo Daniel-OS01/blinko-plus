@@ -1,3 +1,4 @@
+import { observable } from "mobx";
 import { observer } from "mobx-react-lite";
 import { BlinkoStore } from '@/store/blinkoStore';
 import { Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Button, DatePicker } from '@heroui/react';
@@ -6,6 +7,7 @@ import { ContextMenu, ContextMenuItem } from '@/components/Common/ContextMenu';
 import { Icon } from '@/components/Common/Iconify/icons';
 import { PromiseCall } from '@/store/standard/PromiseState';
 import { api } from '@/lib/trpc';
+import { getBlinkoShareUrl } from '@/lib/blinkoEndpoint';
 import { RootStore } from "@/store";
 import { DialogStore } from "@/store/module/Dialog";
 import { BlinkoEditor } from "../BlinkoEditor";
@@ -181,13 +183,18 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
 
 export const ShowEditBlinkoModel = (size: string = '2xl', mode: 'create' | 'edit' = 'edit', initialData?: { file?: File, text?: string }) => {
   const blinko = RootStore.Get(BlinkoStore)
+  // Pre-wrap once per dialog. MobX can otherwise proxy a plain ref in the
+  // stored props, leaving beforeClose reading a different object than the editor writes.
+  const canLeave = observable({ current: () => true })
   RootStore.Get(DialogStore).setData({
     size: size as any,
     isOpen: true,
     onlyContent: true,
-    isDismissable: false,
+    isDismissable: true,
+    beforeClose: () => canLeave.current(),
     showOnlyContentCloseButton: true,
-    content: <BlinkoEditor isInDialog mode={mode} initialData={initialData} key={`editor-key-${mode}`} onSended={() => {
+    content: <BlinkoEditor isInDialog canLeave={canLeave} mode={mode} initialData={initialData} key={`editor-key-${mode}`} onSended={() => {
+      canLeave.current = () => true
       RootStore.Get(DialogStore).close()
       blinko.isCreateMode = false
     }} />
@@ -250,7 +257,7 @@ const handlePublic = () => {
     title: i18n.t('share'),
     isDismissable: false,
     content: <BlinkoShareDialog defaultSettings={{
-      shareUrl: blinko.curSelectedNote?.shareEncryptedUrl ? window.location.origin + '/share/' + blinko.curSelectedNote?.shareEncryptedUrl : undefined,
+      shareUrl: blinko.curSelectedNote?.shareEncryptedUrl ? getBlinkoShareUrl(blinko.curSelectedNote.shareEncryptedUrl) : undefined,
       expiryDate: blinko.curSelectedNote?.shareExpiryDate ?? undefined,
       password: blinko.curSelectedNote?.sharePassword ?? '',
       isShare: blinko.curSelectedNote?.isShare
