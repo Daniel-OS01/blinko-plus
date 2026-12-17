@@ -96,11 +96,14 @@ RUN if [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then \
         npm install --force @img/sharp-linux-arm64 --no-save; \
     fi
 
-# Install runtime dependencies; legacy peer deps avoids optional peer conflicts from LangChain.
+# esbuild leaves community loaders external. With legacy peer resolution, install
+# their core peer and lazy parser dependencies explicitly in the runner.
 RUN echo "Installing additional dependencies..." && \
     npm install @node-rs/crc32 lightningcss sharp@0.34.1 prisma@5.22.0 @prisma/client@5.22.0 && \
     npm install sqlite3@5.1.7 && \
-    npm install --legacy-peer-deps llamaindex @langchain/community@0.3.40 && \
+    npm install --legacy-peer-deps llamaindex @langchain/community@0.3.40 \
+        @langchain/core@0.3.78 langchain@0.3.36 pdf-parse@1.1.2 \
+        d3-dsv@3.0.1 mammoth@1.13.1 word-extractor@1.0.4 && \
     npm install --legacy-peer-deps @libsql/client @libsql/core && \
     npx prisma generate && \
     # find / -type d -name "onnxruntime-*" -exec rm -rf {} + 2>/dev/null || true && \
@@ -108,6 +111,10 @@ RUN echo "Installing additional dependencies..." && \
     rm -rf /tmp/* && \
     apk del python3 py3-setuptools make g++ gcc libc-dev linux-headers && \
     rm -rf /var/cache/apk/* /root/.npm /root/.cache
+
+# Fail the build before publishing an image that crashes on server startup.
+RUN node -e "for (const loader of ['pdf', 'docx', 'csv', 'unstructured']) require('@langchain/community/document_loaders/fs/' + loader); \
+    for (const parser of ['pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js', 'd3-dsv', 'mammoth', 'word-extractor']) require.resolve(parser)"
 
 # Expose Port (Adjust According to Actual Application)
 EXPOSE 1111

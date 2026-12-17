@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
       build-target:
-        description: Android requires signing credentials in the main environment
+        description: All builds desktop and includes Android when signing secrets are available
         type: choice
         options: [desktop, android, all]
         default: desktop
@@ -153,9 +153,41 @@ jobs:
             app/src-tauri/target/release/bundle/**/*.sig
             app/src-tauri/target/release/bundle/macos/*.app.tar.gz
 
-  publish-android:
+  android-signing:
     needs: set-version
     if: inputs.build-target == 'android' || inputs.build-target == 'all'
+    runs-on: ubuntu-latest
+    environment: main
+    permissions: {}
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Check Android signing secrets
+        id: check
+        env:
+          TARGET: ${{ inputs.build-target }}
+          KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE }}
+          PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          missing=()
+          [[ -n "${KEYSTORE//[[:space:]]/}" ]] || missing+=(UPLOAD_KEYSTORE)
+          [[ -n "${PASSWORD//[[:space:]]/}" ]] || missing+=(UPLOAD_KEYSTORE_PASSWORD)
+          if (( ${#missing[@]} )); then
+            message="Missing Android signing secrets in Settings > Environments > main: ${missing[*]}. Use the base64 upload keystore and its password."
+            if [[ "$TARGET" == android ]]; then
+              echo "::error::$message"
+              exit 1
+            fi
+            echo "::warning::Android skipped. $message"
+            echo "Android skipped. $message" >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish-android:
+    needs: [set-version, android-signing]
+    if: needs.android-signing.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment: main
     timeout-minutes: 120
@@ -168,7 +200,7 @@ jobs:
         with:
           name: build-metadata
       - name: Setup JDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'zulu'
           java-version: '17'
@@ -406,7 +438,7 @@ jobs:
           overwrite: true
 
   draft:
-    needs: [set-version, publish-desktop, publish-android, publish-flatpak]
+    needs: [set-version, publish-desktop, android-signing, publish-android, publish-flatpak]
     if: >-
       !cancelled() && !inputs.is-test && needs.set-version.result == 'success' &&
       !contains(needs.*.result, 'failure') &&
