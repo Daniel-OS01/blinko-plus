@@ -1,13 +1,34 @@
 # Blinko Plus releases
 
-Run workflows from `main` in GitHub Actions. The Docker jobs use the **main** GitHub environment and its `DOCKER_USERNAME` and `DOCKER_PASSWORD` secrets. The account needs write access to [daniel3252/blinko-plus](https://hub.docker.com/r/daniel3252/blinko-plus).
+## Use GitHub Packages in Docker Compose
+
+Production Compose defaults to `daniel3252/blinko-plus:latest` on Docker Hub. To use the [GitHub package](https://github.com/Daniel-OS01?tab=packages&repo_name=blinko-plus), add these lines to the Compose project's `.env` after the image has been published.
+
+```dotenv
+BLINKO_IMAGE=ghcr.io/daniel-os01/blinko-plus
+BLINKO_TAG=latest
+```
+
+Use a published numeric tag such as `2.8.9` to pin a version, or `stable` after promotion. Remove both overrides to return to the Docker Hub default. The development Compose file still builds locally.
+
+```sh
+docker compose -f docker-compose.prod.yml config --images
+docker compose -f docker-compose.prod.yml pull blinko-website
+docker compose -f docker-compose.prod.yml up -d blinko-website
+```
+
+New GitHub packages default to private. For private pulls, use `docker login ghcr.io` with a GitHub username and a classic personal access token with `read:packages` and package access. Public images allow anonymous pulls. See [GitHub's Container Registry guide](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
 
 ## First Docker release
 
+Run workflows from `main`. Choose `dockerhub` (manual default), `ghcr` (GitHub Packages), or `both`. Docker Hub uses the **main** environment secrets `DOCKER_USERNAME` and `DOCKER_PASSWORD` with write access to [daniel3252/blinko-plus](https://hub.docker.com/r/daniel3252/blinko-plus). GHCR uses the workflow's built-in GitHub token with package write access. An existing package must grant the repository access.
+
 1. Run **Docker build** with preview publishing off to build both Linux architectures without pushing. Enable preview publishing only to test a `preview-<short SHA>` image.
-2. Run **Publish Blinko Plus to Docker Hub**. Select **current** for the package version or **minor** for the next patch. Check **set_latest** to make the image available to the included Compose files.
-3. The workflow publishes a versioned image, checks for amd64 and arm64, then records the Git tag. **trigger_app_release** optionally starts an app draft from the same commit.
-4. To promote a tested version later, run **Mark Docker image stable**. This updates `stable` without rebuilding. Publishing a regular GitHub release also builds Docker and updates `latest`. GitHub prereleases with numeric tags such as v2.9.0 only get a version tag. Tags with suffixes such as 2.9.0-rc.1 are rejected.
+2. Run **Publish Blinko Plus container images**. Select **current** for the package version or **minor** for the next patch. Check **set_latest** to update `latest`.
+3. The workflow publishes a versioned image, checks for amd64 and arm64 in each selected registry, then records the Git tag. **trigger_app_release** optionally starts an app draft from the same commit.
+4. To promote a tested version later, run **Mark Docker image stable** once per desired registry. This updates `stable` without rebuilding.
+
+Publishing a regular GitHub release targets both registries and updates `latest`. GitHub prereleases with numeric tags such as v2.9.0 only get a version tag. Tags with suffixes such as 2.9.0-rc.1 are rejected.
 
 ## Choosing a version
 

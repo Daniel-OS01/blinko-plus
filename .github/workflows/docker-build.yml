@@ -3,12 +3,20 @@ name: Docker build
 on:
   workflow_dispatch:
     inputs:
+      registry:
+        description: Container registry
+        type: choice
+        options: [dockerhub, ghcr, both]
+        default: dockerhub
       publish_preview:
-        description: Push a preview tag for this commit to Docker Hub
+        description: Push a preview tag for this commit to the selected registry
         type: boolean
         default: false
   workflow_call:
     inputs:
+      registry:
+        type: string
+        required: true
       version:
         type: string
         required: true
@@ -24,9 +32,10 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 env:
-  IMAGE: daniel3252/blinko-plus
+  IMAGES: ${{ inputs.registry == 'both' && 'daniel3252/blinko-plus,ghcr.io/daniel-os01/blinko-plus' || inputs.registry == 'ghcr' && 'ghcr.io/daniel-os01/blinko-plus' || 'daniel3252/blinko-plus' }}
   SOURCE_SHA: ${{ inputs.sha || github.sha }}
 
 jobs:
@@ -68,7 +77,13 @@ jobs:
         run: node ../tools/.github/scripts/release.mjs stamp
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
-        if: inputs.version || inputs.publish_preview
+        if: (inputs.version || inputs.publish_preview) && inputs.registry != 'dockerhub'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/login-action@v3
+        if: (inputs.version || inputs.publish_preview) && inputs.registry != 'ghcr'
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
@@ -85,7 +100,8 @@ jobs:
             org.opencontainers.image.version=${{ inputs.version || env.SOURCE_SHA }}
           cache-from: type=gha,scope=blinko-plus-${{ matrix.arch }}
           cache-to: type=gha,scope=blinko-plus-${{ matrix.arch }},mode=max,ignore-error=true
-          outputs: ${{ (inputs.version || inputs.publish_preview) && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker' }}
+          tags: ${{ (inputs.version || inputs.publish_preview) && env.IMAGES || '' }}
+          outputs: ${{ (inputs.version || inputs.publish_preview) && 'type=image,push-by-digest=true,name-canonical=true,push=true' || 'type=docker' }}
       - name: Record published digest
         if: inputs.version || inputs.publish_preview
         env:
@@ -115,6 +131,13 @@ jobs:
           merge-multiple: true
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
+        if: inputs.registry != 'dockerhub'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/login-action@v3
+        if: inputs.registry != 'ghcr'
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
@@ -125,16 +148,21 @@ jobs:
           SET_LATEST: ${{ inputs.set_latest }}
         run: |
           set -euo pipefail
-          sources=()
-          for arch in amd64 arm64; do
-            digest=$(<"digests/$arch.digest")
-            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-            sources+=("$IMAGE@$digest")
-          done
+          IFS=, read -ra images <<< "$IMAGES"
           tag="${VERSION:-preview-${SOURCE_SHA:0:12}}"
-          docker buildx imagetools create -t "$IMAGE:$tag" "${sources[@]}"
-          docker buildx imagetools inspect --raw "$IMAGE:$tag" |
-            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64","arm64"])'
+          for image in "${images[@]}"; do
+            sources=()
+            for arch in amd64 arm64; do
+              digest=$(<"digests/$arch.digest")
+              [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+              sources+=("$image@$digest")
+            done
+            docker buildx imagetools create -t "$image:$tag" "${sources[@]}"
+            docker buildx imagetools inspect --raw "$image:$tag" |
+              jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | contains(["amd64","arm64"])'
+          done
           if [[ "$SET_LATEST" == true ]]; then
-            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$tag"
+            for image in "${images[@]}"; do
+              docker buildx imagetools create -t "$image:latest" "$image:$tag"
+            done
           fi
