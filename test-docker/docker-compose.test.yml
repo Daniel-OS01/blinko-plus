@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # Mock OpenAI API for testing Docker internal network connectivity
   mock-openai:
@@ -37,7 +35,7 @@ services:
 
   # Blinko application
   blinko:
-    image: blinkospace/blinko:latest
+    image: daniel3252/blinko-plus:latest
     container_name: blinko-test
     depends_on:
       postgres:

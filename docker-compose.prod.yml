@@ -4,7 +4,7 @@ networks:
 
 services:
   blinko-website:
-    image: blinkospace/blinko:latest
+    image: daniel3252/blinko-plus:latest
     # container_name: blinko-website
     environment:
       NODE_ENV: production
