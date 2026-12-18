@@ -66,6 +66,7 @@ jobs:
       - name: Select version without redirecting to an older tag
         id: release
         env:
+          PERSONAL_BUILD: 'true'
           RELEASE_LEVEL: minor
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_TEST: 'true'

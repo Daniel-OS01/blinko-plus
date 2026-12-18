@@ -43,6 +43,10 @@ export function resolve(env) {
   const requested = explicitTag || override;
   const base = read('package.json').version;
   const versions = [base, ...git('tag', '--list').split('\n').filter(t => numeric.test(t))];
+  if (env.PERSONAL_BUILD === 'true') {
+    const personal = git('tag', '--list', 'personal-*').split('\n');
+    versions.push(...personal.map(tag => tag.slice('personal-'.length)).filter(tag => numeric.test(tag)));
+  }
   versions.sort((x, y) => {
     const a = parts(x), b = parts(y);
     return b[0] - a[0] || b[1] - a[1] || b[2] - a[2];

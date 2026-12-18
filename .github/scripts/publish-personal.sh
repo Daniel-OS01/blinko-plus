@@ -24,6 +24,16 @@ for tag in "$version" "v$version"; do
     exit 1
   fi
 done
+release_tag="personal-$version"
+target=(--target "$sha")
+if git show-ref --verify --quiet "refs/tags/$release_tag"; then
+  [[ "$(git rev-parse "$release_tag^{commit}")" == "$sha" ]]
+  target=(--verify-tag)
+fi
+if gh release view "$release_tag" >/dev/null 2>&1; then
+  echo "::error::Release $release_tag already exists"
+  exit 1
+fi
 work=$(mktemp -d)
 gh api "$api/artifacts" > "$work/artifacts.json"
 download() {
@@ -63,8 +73,8 @@ Signed Android APK and Linux ARM64 server image from commit $sha.
 - Docker: \`docker pull $image:$version-arm64\` or use \`$image:personal\` for the current personal release.
 - Offline: extract **$(basename "$archive")** and run \`docker load -i blinko-arm64.tar\`.
 EOF
-gh release create "$version" "$apk" "$archive" --target "$sha" --latest \
+gh release create "$release_tag" "$apk" "$archive" "${target[@]}" --latest \
   --title "Blinko Plus $version" --notes-file "$work/notes.md"
 docker tag "$local_image" "$image:personal"
 docker push "$image:personal"
-gh release view "$version" --json isDraft,assets --jq 'select(.isDraft == false) | .assets[].name'
+gh release view "$release_tag" --json isDraft,assets --jq 'select(.isDraft == false) | .assets[].name'

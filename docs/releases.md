@@ -6,7 +6,7 @@ In **Actions → Personal release - ARM64 and Android**, select **Run workflow**
 
 - Download the APK or the offline Docker ZIP from **Releases**. Extract the ZIP and run `docker load -i blinko-arm64.tar` for a local image.
 - Pull the current personal image with `docker pull ghcr.io/daniel-os01/blinko-plus:personal`. Pin a version with a tag such as `2.9.3-arm64`.
-- Leave **version** blank for the next patch above the highest numeric tag or package version. Existing release tags are protected.
+- Leave **version** blank for the next patch above the highest numeric tag or package version. Personal tags use the form `personal-2.9.3` to keep desktop triggers separate. Existing release tags are protected.
 - Disable **publish** for Actions artifacts only. To publish a successful personal build later, provide its **previous_run** ID and exact **version** while both artifacts remain available. The Docker artifact expires after seven days.
 
 Personal releases use the workflow token and leave Docker Hub, multi-platform tags, desktop builds and live deployments alone. The full release workflows remain available separately.

@@ -49,7 +49,9 @@ test('resolve dispatches and retries with missing, remote and conflicting tags',
   assert.equal(resolve({ ...annotated, RELEASE_SHA: first }).sha, first);
   assert.throws(() => resolve({ ...annotated, RELEASE_SHA: head }), /different commit/);
   assert.deepEqual(resolve({ RELEASE_VERSION: '2.9.0' }), { version: '2.9.0', tag: 'v2.9.0', sha: first });
+  git(cwd, 'tag', 'personal-2.9.3');
   assert.equal(resolve({ RELEASE_LEVEL: 'minor' }).version, '2.9.1');
+  assert.equal(resolve({ RELEASE_LEVEL: 'minor', PERSONAL_BUILD: 'true' }).version, '2.9.4');
   assert.equal(resolve({ RELEASE_VERSION: 'v2.9.0', RELEASE_TEST: 'true' }).sha, head);
   assert.throws(() => resolve({ RELEASE_TAG: 'v2.9.0', RELEASE_SHA: head }), /different commit/);
   assert.throws(() => resolve({ RELEASE_VERSION: '../bad' }), /numeric version/);
