@@ -25,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: main
     timeout-minutes: 120
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,10 +90,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Increase Node.js memory limit for Android build
-        run: |
-          echo "NODE_OPTIONS=--max-old-space-size=4096" >> "$GITHUB_ENV"
 
       - name: Install Rust Stable
         uses: dtolnay/rust-toolchain@stable
