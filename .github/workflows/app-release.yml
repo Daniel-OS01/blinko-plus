@@ -21,9 +21,9 @@ on:
         type: boolean
         default: false
       build-target:
-        description: All builds desktop and includes Android when signing secrets are available
+        description: Desktop builds Windows and Linux. Choose macos separately or all for every platform.
         type: choice
-        options: [desktop, android, all]
+        options: [desktop, android, macos, all]
         default: desktop
       flatpak:
         description: Also package the Linux desktop build as Flatpak
@@ -38,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-release-${{ github.repository }}-${{ inputs.is-test && 'test' || 'publish' }}
+  group: app-release-${{ github.repository }}-${{ inputs.is-test && 'test' || inputs.build-target == 'macos' && 'macos' || 'publish' }}
   cancel-in-progress: false
 
 jobs:
@@ -93,7 +93,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, ubuntu-22.04, windows-latest]
+        # A queued macOS runner must not hold up routine releases.
+        platform: ${{ fromJSON(inputs.build-target == 'macos' && '["macos-latest"]' || inputs.build-target == 'all' && '["ubuntu-22.04","windows-latest","macos-latest"]' || '["ubuntu-22.04","windows-latest"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -353,7 +354,7 @@ jobs:
 
   publish-flatpak:
     needs: [set-version, publish-desktop]
-    if: inputs.flatpak && needs.publish-desktop.result == 'success'
+    if: inputs.flatpak && inputs.build-target != 'macos' && needs.publish-desktop.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -438,6 +439,9 @@ jobs:
           overwrite: true
 
   draft:
+    concurrency:
+      group: app-draft-${{ github.repository }}-${{ needs.set-version.outputs.tag }}
+      cancel-in-progress: false
     needs: [set-version, publish-desktop, android-signing, publish-android, publish-flatpak]
     if: >-
       !cancelled() && !inputs.is-test && needs.set-version.result == 'success' &&

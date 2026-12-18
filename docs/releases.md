@@ -56,7 +56,7 @@ For a retry, enter an explicit version such as `2.8.9` or `v2.8.9`. This overrid
 
 ## App and optional jobs
 
-- **App Release** defaults to a desktop draft for Windows, macOS and Linux. Use **is-test** for artifacts only. **Windows Test Build** produces a standalone executable. Neither test mode publishes a release.
+- **App Release** defaults to a Windows and Linux draft. To add macOS, run **macos** against the same tag before publishing. It queues independently so a shortage of Apple runners cannot block the default build. **all** explicitly waits for every requested platform, including macOS. Use **is-test** for artifacts only. **Windows Test Build** produces a standalone executable. Neither test mode publishes a release.
 - Set `UPLOAD_KEYSTORE` (base64 of the existing Android upload keystore) and `UPLOAD_KEYSTORE_PASSWORD` in **Settings → Environments → main → Environment secrets**. Set the environment variable `UPLOAD_KEY_ALIAS` if the alias differs from `upload`. With missing secrets, **all** warns and continues with desktop only. **android** fails before building. Invalid credentials still fail signing. Flatpak is optional with desktop builds.
 - Desktop updater signing is off by default. To sign, set the repository variable `TAURI_SIGNING_PUBLIC_KEY` and main environment secrets `TAURI_SIGNING_PRIVATE_KEY` and, if needed, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Stamped builds disable in-app update checks because the draft workflow does not generate an updater feed.
 - Telegram tests default to a dry run. Translation runs only for new human-authored issues and discussions when the repository variable `ENABLE_TRANSLATOR` is `true`.

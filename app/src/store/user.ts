@@ -192,7 +192,7 @@ export class UserStore implements Store {
   updatePWAColor(theme: string) {
     const themeColor = theme === 'dark' ? '#1C1C1E' : '#F8F8F8';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
-    document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content', themeColor);
+    document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
   }
 
   updateAppTitle(customTitle?: string) {
@@ -268,7 +268,6 @@ export class UserStore implements Store {
       const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       const themeToSet = savedTheme === 'system' ? systemTheme : savedTheme;
       setTheme(themeToSet);
-      this.updatePWAColor(themeToSet);
       setTauriTheme(themeToSet).catch(console.error);
       this.themeInitialized = true;
     }
@@ -323,7 +322,6 @@ export class UserStore implements Store {
             const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             const newTheme = config.theme === 'system' ? systemTheme : config.theme;
             setTheme(newTheme);
-            this.updatePWAColor(newTheme);
             setTauriTheme(newTheme).catch(console.error);
           }
         }
@@ -406,6 +404,7 @@ export class UserStore implements Store {
     }, [this.blinko.config.value?.customTitle]);
 
     useEffect(() => {
+      if (theme) this.updatePWAColor(theme);
       setTauriTheme(theme).catch(console.error);
     }, [theme]);
 
