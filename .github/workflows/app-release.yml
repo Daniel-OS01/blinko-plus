@@ -190,6 +190,7 @@ jobs:
     needs: [set-version, android-signing]
     if: needs.android-signing.outputs.ready == 'true'
     uses: ./.github/workflows/android-build.yml
+    secrets: inherit
     with:
       sha: ${{ needs.set-version.outputs.sha }}
       version: ${{ needs.set-version.outputs.version }}

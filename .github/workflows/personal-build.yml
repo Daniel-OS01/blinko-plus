@@ -104,6 +104,7 @@ jobs:
     name: Android
     needs: prechecks
     uses: ./.github/workflows/android-build.yml
+    secrets: inherit
     with:
       sha: ${{ github.sha }}
       stamp-locally: true
