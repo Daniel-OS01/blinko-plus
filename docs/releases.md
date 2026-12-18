@@ -1,12 +1,15 @@
 # Blinko Plus releases
 
-## Personal build
+## Personal release
 
-In **Actions → Personal build - ARM64 and Android**, select **Run workflow** on **main**. Prechecks verify the build files, Android signing configuration and version handling. The ARM64 image and signed universal APK then build in parallel from the selected main commit.
+In **Actions → Personal release - ARM64 and Android**, select **Run workflow** on **main**. Leave **publish** enabled for normal use. Prechecks run before the ARM64 image and signed Android APK build in parallel. Publication requires both builds to succeed.
 
-Leave the version blank for the next patch above the highest numeric tag or package version. A version override changes the build label only. Repeated runs can reuse a version because this workflow creates no tags, releases or deployments.
+- Download the APK or the offline Docker ZIP from **Releases**. Extract the ZIP and run `docker load -i blinko-arm64.tar` for a local image.
+- Pull the current personal image with `docker pull ghcr.io/daniel-os01/blinko-plus:personal`. Pin a version with a tag such as `2.9.3-arm64`.
+- Leave **version** blank for the next patch above the highest numeric tag or package version. Existing release tags are protected.
+- Disable **publish** for Actions artifacts only. To publish a successful personal build later, provide its **previous_run** ID and exact **version** while both artifacts remain available. The Docker artifact expires after seven days.
 
-Download **packages-Android** for the APK. Extract the **blinko-arm64** artifact and run `docker load -i blinko-arm64.tar` on the ARM64 host. The image is tagged `blinko-plus:<version>-arm64` locally. The image artifact expires after seven days.
+Personal releases use the workflow token and leave Docker Hub, multi-platform tags, desktop builds and live deployments alone. The full release workflows remain available separately.
 
 ## Use GitHub Packages in Docker Compose
 
@@ -36,7 +39,7 @@ Run workflows from `main`. Choose `dockerhub` (manual default), `ghcr` (GitHub P
 3. The workflow publishes a versioned image, checks for amd64 and arm64 in each selected registry, then records the Git tag. **trigger_app_release** optionally starts an app draft from the same commit.
 4. To promote a tested version later, run **Mark Docker image stable** once per desired registry. This updates `stable` without rebuilding.
 
-Publishing a regular GitHub release targets both registries and updates `latest`. GitHub prereleases with numeric tags such as v2.9.0 only get a version tag. Tags with suffixes such as 2.9.0-rc.1 are rejected.
+Manually publishing a regular GitHub release outside the personal workflow targets both registries and updates `latest`. GitHub prereleases with numeric tags such as v2.9.0 only get a version tag. Tags with suffixes such as 2.9.0-rc.1 are rejected.
 
 ## Troubleshoot Docker Hub sign-in
 
