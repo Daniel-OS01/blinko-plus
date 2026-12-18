@@ -1,0 +1,110 @@
+name: Personal build - ARM64 and Android
+run-name: Personal build · ${{ inputs.version || 'next patch' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional numeric version for this main commit (default is the next patch after the highest tag)
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-build-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  prechecks:
+    name: Prechecks
+    if: github.repository == 'Daniel-OS01/blinko-plus' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: main
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check required files and signing configuration
+        env:
+          KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE }}
+          PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          test -s dockerfile
+          test -s bun.lock
+          test -s app/src-tauri/gen/android/gradlew
+          if [[ -z "${KEYSTORE//[[:space:]]/}" || -z "${PASSWORD//[[:space:]]/}" ]]; then
+            echo "::error::Missing Android signing secrets in the main environment"
+            exit 1
+          fi
+      - name: Test version handling
+        run: node --test .github/scripts/release.test.mjs
+      - name: Select version without redirecting to an older tag
+        id: release
+        env:
+          RELEASE_LEVEL: minor
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_TEST: 'true'
+        run: node .github/scripts/release.mjs resolve
+
+  docker:
+    name: ARM64 Docker
+    needs: prechecks
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stamp image version
+        env:
+          RELEASE_VERSION: ${{ needs.prechecks.outputs.version }}
+        run: node .github/scripts/release.mjs stamp
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./dockerfile
+          platforms: linux/arm64
+          tags: blinko-plus:${{ needs.prechecks.outputs.version }}-arm64
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.prechecks.outputs.version }}
+          cache-from: type=gha,scope=blinko-plus-arm64
+          cache-to: type=gha,scope=blinko-plus-arm64,mode=max,ignore-error=true
+          outputs: type=docker,dest=${{ runner.temp }}/blinko-arm64.tar
+      - name: Verify exported image platform
+        run: |
+          python3 - <<'PY'
+          import json, os, tarfile
+          with tarfile.open(os.path.join(os.environ['RUNNER_TEMP'], 'blinko-arm64.tar')) as archive:
+              image, = json.load(archive.extractfile('manifest.json'))
+              config = json.load(archive.extractfile(image['Config']))
+              assert (config['os'], config['architecture']) == ('linux', 'arm64')
+              assert config['config']['Labels']['org.opencontainers.image.revision'] == os.environ['GITHUB_SHA']
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blinko-arm64-${{ needs.prechecks.outputs.version }}
+          path: ${{ runner.temp }}/blinko-arm64.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  android:
+    name: Android
+    needs: prechecks
+    uses: ./.github/workflows/android-build.yml
+    with:
+      sha: ${{ github.sha }}
+      stamp-locally: true
+      version: ${{ needs.prechecks.outputs.version }}

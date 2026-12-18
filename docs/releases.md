@@ -1,5 +1,13 @@
 # Blinko Plus releases
 
+## Personal build
+
+In **Actions → Personal build - ARM64 and Android**, select **Run workflow** on **main**. Prechecks verify the build files, Android signing configuration and version handling. The ARM64 image and signed universal APK then build in parallel from the selected main commit.
+
+Leave the version blank for the next patch above the highest numeric tag or package version. A version override changes the build label only. Repeated runs can reuse a version because this workflow creates no tags, releases or deployments.
+
+Download **packages-Android** for the APK. Extract the **blinko-arm64** artifact and run `docker load -i blinko-arm64.tar` on the ARM64 host. The image is tagged `blinko-plus:<version>-arm64` locally. The image artifact expires after seven days.
+
 ## Use GitHub Packages in Docker Compose
 
 Production Compose defaults to `daniel3252/blinko-plus:latest` on Docker Hub. To use the [GitHub package](https://github.com/Daniel-OS01?tab=packages&repo_name=blinko-plus), add these lines to the Compose project's `.env` after the image has been published.

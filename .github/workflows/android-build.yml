@@ -1,0 +1,195 @@
+name: Signed Android APK
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      stamp-locally:
+        type: boolean
+        default: false
+      disable-all-cache:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.repository == 'Daniel-OS01/blinko-plus' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    environment: main
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Stamp personal build version
+        if: inputs.stamp-locally
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node .github/scripts/release.mjs stamp
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.stamp-locally }}
+        with:
+          name: build-metadata
+      - name: Setup JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Configure Android signing
+        env:
+          KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE }}
+          PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ vars.UPLOAD_KEY_ALIAS || 'upload' }}
+        run: |
+          if [[ -z "$KEYSTORE" || -z "$PASSWORD" ]]; then
+            echo "::error::Android requires UPLOAD_KEYSTORE and UPLOAD_KEYSTORE_PASSWORD in the main environment"
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          cat > "$RUNNER_TEMP/Signing.java" <<'JAVA'
+          import java.nio.file.*;
+          import java.util.Properties;
+
+          class Signing {
+            public static void main(String[] args) throws Exception {
+              var properties = new Properties();
+              properties.setProperty("password", System.getenv("PASSWORD"));
+              properties.setProperty("keyAlias", System.getenv("ALIAS"));
+              properties.setProperty("storeFile", Path.of(System.getenv("RUNNER_TEMP"), "upload.jks").toString());
+              try (var out = Files.newOutputStream(Path.of(args[0]))) {
+                properties.store(out, null);
+              }
+            }
+          }
+          JAVA
+          java "$RUNNER_TEMP/Signing.java" app/src-tauri/gen/android/keystore.properties
+          chmod +x app/src-tauri/gen/android/gradlew
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install NDK
+        run: sdkmanager "ndk;27.0.11902837"
+
+      - name: Setup Node Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Increase Node.js memory limit for Android build
+        run: |
+          echo "NODE_OPTIONS=--max-old-space-size=4096" >> "$GITHUB_ENV"
+
+      - name: Install Rust Stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Rust Cache
+        if: ${{ !inputs.disable-all-cache }}
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+          cache-on-failure: true
+
+      - name: Install bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.8
+
+      - name: Install Dependencies
+        run: |
+          bun install --frozen-lockfile
+
+      - name: Run Prisma Generate
+        run: bun run prisma:generate
+
+      - name: Configure Gradle Cache
+        if: ${{ !inputs.disable-all-cache }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Set Android release version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          version = os.environ['RELEASE_VERSION']
+          match = re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?', version)
+          if not match:
+              raise SystemExit('Invalid Android release version')
+          major, minor, patch = map(int, match.groups())
+          code = major * 1_000_000 + minor * 1_000 + patch
+          if minor >= 1000 or patch >= 1000 or not 0 < code <= 2_100_000_000:
+              raise SystemExit('Android versionCode out of range')
+          Path('app/src-tauri/gen/android/app/tauri.properties').write_text(
+              f'tauri.android.versionCode={code}\ntauri.android.versionName={version}\n')
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'ANDROID_VERSION_CODE={code}\n')
+          PY
+
+      - name: Build Android App
+        run: |
+          cd app
+          export NDK_HOME="$ANDROID_HOME/ndk/27.0.11902837"
+          bun run tauri:android:build
+
+      - name: Verify APK version before upload
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+          from pathlib import Path
+          candidates = list((Path(os.environ['ANDROID_HOME']) / 'build-tools').glob('*/aapt'))
+          if not candidates:
+              raise SystemExit('Android aapt is unavailable')
+          apk = 'app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk'
+          subprocess.run([str(candidates[0].with_name('apksigner')), 'verify', apk], check=True)
+          output = subprocess.check_output([str(candidates[0]), 'dump', 'badging', apk], text=True)
+          package = next(line for line in output.splitlines() if line.startswith('package:'))
+          assert re.search(r"versionName='([^']+)'", package).group(1) == os.environ['RELEASE_VERSION']
+          assert re.search(r"versionCode='([^']+)'", package).group(1) == os.environ['ANDROID_VERSION_CODE']
+          print(package)
+          PY
+
+      - name: Rename Android App File
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          cd app/src-tauri/gen/android/app/build/outputs/apk/universal/release
+          VERSION="$RELEASE_VERSION"
+          echo "Original APK file:"
+          ls -la
+          # Rename APK file
+          mv app-universal-release.apk Blinko_${VERSION}_universal.apk
+          echo "Renamed APK file:"
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-Android
+          path: app/src-tauri/gen/android/app/build/outputs/apk/universal/release/Blinko_*.apk
+          if-no-files-found: error
+          overwrite: true
