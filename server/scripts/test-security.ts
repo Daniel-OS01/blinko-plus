@@ -20,6 +20,8 @@ for (const suite of [
   "token-scope",
   "post-process-tools",
   "http-auth",
+  "login-throttle",
+  "deleted-account",
   "http-files",
   "public-http",
   "public-runtime",

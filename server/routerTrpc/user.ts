@@ -10,6 +10,8 @@ import { LOW_PERMISSION_SCOPES } from "@server/lib/tokenScope";
 import { deleteNotes } from './note';
 import { createSeed } from '@prisma/seedData';
 import { getGlobalConfig } from './config';
+import { cache } from '@shared/lib/cache';
+import { comparableHash, LOGIN_FAILED_MESSAGE, LOGIN_LIMIT_MESSAGE, loginLimit } from '../lib/loginLimit';
 
 export const userRouter = router({
   list: authProcedure.use(superAdminAuthMiddleware)
@@ -102,9 +104,22 @@ export const userRouter = router({
       if (!user) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'User not found' })
       }
-      if (user.id === Number(ctx.id) || user.loginType || !user.password || !(await verifyPassword(input.originalPassword, user.password))) {
-        throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Invalid account credentials' });
+      if (user.id === Number(ctx.id) || user.loginType || !user.password) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: LOGIN_FAILED_MESSAGE });
       }
+      // The same count as login, so this is not a second way to guess a password.
+      const limitKey = loginLimit.key(ctx.ip, user.name);
+      if (!loginLimit.take(limitKey)) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: LOGIN_LIMIT_MESSAGE });
+      }
+      const isPasswordValid = await verifyPassword(input.originalPassword, user.password).catch((error) => {
+        loginLimit.release(limitKey);
+        throw error;
+      });
+      if (!isPasswordValid) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: LOGIN_FAILED_MESSAGE });
+      }
+      loginLimit.reset(limitKey);
       await prisma.accounts.update({ where: { id: Number(ctx.id) }, data: { linkAccountId: user.id } })
       return true
     }),
@@ -627,6 +642,7 @@ export const userRouter = router({
         await prisma.accounts.delete({
           where: { id }
         })
+        cache.set(`user_by_id_${id}`, null);
 
         return true
       })
@@ -654,27 +670,28 @@ export const userRouter = router({
       image: z.string().nullable(),
       loginType: z.string()
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { name, password } = input;
+      const limitKey = loginLimit.key(ctx.ip, name);
+      if (!loginLimit.take(limitKey)) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: LOGIN_LIMIT_MESSAGE });
+      }
 
-      const user = await prisma.accounts.findFirst({
-        where: { name }
+      const checkPassword = async () => {
+        const user = await prisma.accounts.findFirst({
+          where: { name }
+        });
+        const isPasswordValid = await verifyPassword(password, comparableHash(user?.password));
+        return isPasswordValid ? user : null;
+      };
+      const user = await checkPassword().catch((error) => {
+        loginLimit.release(limitKey);
+        throw error;
       });
-
       if (!user) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'user not found'
-        });
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: LOGIN_FAILED_MESSAGE });
       }
-
-      const isPasswordValid = await verifyPassword(password, user.password ?? '');
-      if (!isPasswordValid) {
-        throw new TRPCError({
-          code: 'UNAUTHORIZED',
-          message: 'password is incorrect'
-        });
-      }
+      loginLimit.reset(limitKey);
 
       const config = await getGlobalConfig({ ctx: { id: String(user.id), sub: String(user.id), name: user.name, role: user.role } as any });
       if (config.twoFactorEnabled) {

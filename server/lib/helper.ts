@@ -9,6 +9,7 @@ import { User } from "@server/context";
 import { Request as ExpressRequest } from 'express';
 import { getGlobalConfig } from "@server/routerTrpc/config";
 import { isRestrictedToken } from "./tokenScope";
+import { cache } from "@shared/lib/cache";
 
 type SendWebhookOptions = {
   activityType?: string;
@@ -187,14 +188,20 @@ export const generateToken = async (user: any, twoFactorVerified = false) => {
 // Restricted tokens are rejected unless the caller enforces their scopes itself.
 export const verifyToken = async (token: string, { allowRestricted = false } = {}) => {
   const secret = await getNextAuthSecret();
+  let decoded: User;
   try {
-    const decoded = jwt.verify(token, secret) as User;
-    if (isRestrictedToken(decoded) && !allowRestricted) return null;
-    return decoded;
+    decoded = jwt.verify(token, secret) as User;
   } catch (error) {
     console.error('Token verification failed:', error);
     return null;
   }
+  if (isRestrictedToken(decoded) && !allowRestricted) return null;
+  // A valid signature is not enough: the account may have been deleted since.
+  // Shares its cache entry with JwtStrategy, so most requests need no query.
+  const account = await cache.wrap(`user_by_id_${decoded.sub}`, async () => {
+    return await prisma.accounts.findUnique({ where: { id: Number(decoded.sub) } });
+  }, { ttl: 20 * 1000 });
+  return account ? decoded : null;
 };
 
 export const getTokenFromRequest = async (req: ExpressRequest, options: { allowRestricted?: boolean } = {}) => {
