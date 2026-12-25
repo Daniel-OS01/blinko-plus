@@ -1,3 +1,4 @@
+import { isRestrictedToken } from '../lib/tokenScope';
 import { router, authProcedure, superAdminAuthMiddleware } from '../middleware';
 import { z } from 'zod';
 import { AiService } from '@server/aiServer';
@@ -10,8 +11,20 @@ import { getAllPathTags } from '@server/lib/helper';
 import { ModelCapabilities } from '@server/aiServer/types';
 import { aiProviders, aiModels } from '@shared/lib/prismaZodType';
 import { fetchWithProxy } from '@server/lib/proxy';
+import { visibleNoteWhere } from '../lib/noteAccess';
 import { visibleProvider, visibleModel } from '../lib/providerVisibility';
 import { inferModelCapabilities } from '@shared/lib/modelTemplates';
+
+const assertOwnNote = async (id: number, ctx: { id?: unknown }) => {
+  const note = await prisma.notes.findFirst({
+    where: { id, accountId: Number(ctx.id) },
+    select: { createdAt: true }
+  })
+  if (!note) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: 'Note not accessible' })
+  }
+  return note
+}
 
 export const aiRouter = router({
   embeddingUpsert: authProcedure
@@ -20,10 +33,10 @@ export const aiRouter = router({
       content: z.string(),
       type: z.enum(['update', 'insert'])
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { id, content, type } = input
-      const createTime = await prisma.notes.findUnique({ where: { id } }).then(i => i?.createdAt)
-      const { ok, error } = await AiService.embeddingUpsert({ id, content, type, createTime: createTime! })
+      const { createdAt } = await assertOwnNote(id, ctx)
+      const { ok, error } = await AiService.embeddingUpsert({ id, content, type, createTime: createdAt })
       if (!ok) {
         throw new TRPCError({
           code: 'INTERNAL_SERVER_ERROR',
@@ -38,8 +51,17 @@ export const aiRouter = router({
       id: z.number(),
       filePath: z.string() //api/file/text.pdf
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { id, filePath } = input
+      await assertOwnNote(id, ctx)
+      const accountId = Number(ctx.id)
+      const file = await prisma.attachments.findFirst({
+        where: { path: filePath, OR: [{ accountId }, { note: { accountId } }] },
+        select: { id: true }
+      })
+      if (!file) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'File not accessible' })
+      }
       try {
         const res = await AiService.embeddingInsertAttachments({ id, filePath })
         return res
@@ -52,8 +74,14 @@ export const aiRouter = router({
     .input(z.object({
       id: z.number()
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { id } = input
+      // Clients call this right after deleting the note, so a missing note is
+      // leftover cleanup; only an existing note of another account is refused.
+      const note = await prisma.notes.findUnique({ where: { id }, select: { accountId: true } })
+      if (note && note.accountId !== Number(ctx.id)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Note not accessible' })
+      }
       try {
         const res = await AiService.embeddingDelete({ id })
         return res
@@ -79,9 +107,10 @@ export const aiRouter = router({
           question,
           conversations: _conversations,
           ctx,
-          withTools,
+          // Both read notes, which a restricted token must not.
+          withTools: withTools && !isRestrictedToken(ctx),
           withOnline,
-          withRAG,
+          withRAG: withRAG && !isRestrictedToken(ctx),
           systemPrompt
         })
         yield { notes }
@@ -111,7 +140,7 @@ export const aiRouter = router({
       // }
     }),
 
-  rebuildingEmbeddings: authProcedure
+  rebuildingEmbeddings: authProcedure.use(superAdminAuthMiddleware)
     .input(z.object({
       force: z.boolean().optional()
     }))
@@ -201,11 +230,19 @@ export const aiRouter = router({
       content: z.string(),
       noteId: z.number()
     }))
-    .mutation(async function ({ input }) {
+    .mutation(async function ({ input, ctx }) {
+      // The service trusts its callers, so check access before the note text reaches the model.
+      const note = await prisma.notes.findFirst({
+        where: { id: input.noteId, ...visibleNoteWhere(Number(ctx.id)) },
+        select: { id: true },
+      });
+      if (!note) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Note not found or you do not have access' });
+      }
       return await AiService.AIComment(input)
     }),
 
-  rebuildEmbeddingStart: authProcedure
+  rebuildEmbeddingStart: authProcedure.use(superAdminAuthMiddleware)
     .input(z.object({
       force: z.boolean().optional(),
       incremental: z.boolean().optional(),
@@ -215,25 +252,25 @@ export const aiRouter = router({
       return { success: true };
     }),
 
-  rebuildEmbeddingResume: authProcedure
+  rebuildEmbeddingResume: authProcedure.use(superAdminAuthMiddleware)
     .mutation(async () => {
       await RebuildEmbeddingJob.ResumeRebuild();
       return { success: true };
     }),
 
-  rebuildEmbeddingRetryFailed: authProcedure
+  rebuildEmbeddingRetryFailed: authProcedure.use(superAdminAuthMiddleware)
     .mutation(async () => {
       await RebuildEmbeddingJob.RetryFailedNotes();
       return { success: true };
     }),
 
-  rebuildEmbeddingStop: authProcedure
+  rebuildEmbeddingStop: authProcedure.use(superAdminAuthMiddleware)
     .mutation(async () => {
       await RebuildEmbeddingJob.StopRebuild();
       return { success: true };
     }),
 
-  rebuildEmbeddingProgress: authProcedure
+  rebuildEmbeddingProgress: authProcedure.use(superAdminAuthMiddleware)
     .query(async () => {
       const progress = await RebuildEmbeddingJob.GetProgress();
       return progress || {

@@ -1,3 +1,5 @@
+import { isRestrictedToken } from '../lib/tokenScope';
+import { TRPCError } from '@trpc/server';
 import { withAttachmentShareLinks } from '../lib/attachmentShare';
 import { prepareAttachmentBindings, bindPreparedAttachments } from '../lib/attachmentBinding';
 
@@ -12,6 +14,8 @@ import { getGlobalConfig } from './config';
 import { FileService } from '../lib/files';
 import { AiService } from '@server/aiServer';
 import { SendWebhook } from '@server/lib/helper';
+import { visibleNoteWhere } from '../lib/noteAccess';
+import { publicNoteWhere } from '../lib/publicNotes';
 import { Context } from '../context';
 import { cache } from '@shared/lib/cache';
 import { AiModelFactory } from '@server/aiServer/aiModelFactory';
@@ -181,17 +185,24 @@ export const noteRouter = router({
       if (startDate && endDate) {
         where.createdAt = { gte: startDate, lte: endDate };
       }
+      // where.OR holds the access check, so filters with alternatives go into where.AND.
+      const contentFilters: Prisma.notesWhereInput[] = [];
       if (withLink) {
-        where.OR = [{ content: { contains: 'http://', mode: 'insensitive' } }, { content: { contains: 'https://', mode: 'insensitive' } }];
+        contentFilters.push({
+          OR: [{ content: { contains: 'http://', mode: 'insensitive' } }, { content: { contains: 'https://', mode: 'insensitive' } }],
+        });
       }
       if (hasTodo) {
-        where.OR = [
-          { content: { contains: '- [ ]', mode: 'insensitive' } },
-          { content: { contains: '- [x]', mode: 'insensitive' } },
-          { content: { contains: '* [ ]', mode: 'insensitive' } },
-          { content: { contains: '* [x]', mode: 'insensitive' } },
-        ];
+        contentFilters.push({
+          OR: [
+            { content: { contains: '- [ ]', mode: 'insensitive' } },
+            { content: { contains: '- [x]', mode: 'insensitive' } },
+            { content: { contains: '* [ ]', mode: 'insensitive' } },
+            { content: { contains: '* [x]', mode: 'insensitive' } },
+          ],
+        });
       }
+      where.AND = contentFilters;
       const config = await getGlobalConfig({ ctx });
       let timeOrderBy = config?.isOrderByCreateTime ? { createdAt: orderBy } : { updatedAt: orderBy };
 
@@ -217,6 +228,7 @@ export const noteRouter = router({
             },
           },
           references: {
+            where: { toNote: visibleNoteWhere(Number(ctx.id)) },
             select: {
               toNoteId: true,
               toNote: {
@@ -229,6 +241,7 @@ export const noteRouter = router({
             },
           },
           referencedBy: {
+            where: { fromNote: visibleNoteWhere(Number(ctx.id)) },
             select: {
               fromNoteId: true,
               fromNote: {
@@ -304,41 +317,37 @@ export const noteRouter = router({
       ),
     )
     .mutation(async function ({ input }) {
-      return cache.wrap(
-        '/v1/note/public-list',
-        async () => {
-          const { page, size, searchText } = input;
-          return await prisma.notes.findMany({
-            where: {
-              isShare: true,
-              sharePassword: '',
-              OR: [{ shareExpiryDate: { gt: new Date() } }, { shareExpiryDate: null }],
-              ...(searchText != '' && { content: { contains: searchText, mode: 'insensitive' } }),
-            },
-            orderBy: [{ isTop: 'desc' }, { updatedAt: 'desc' }],
-            skip: (page - 1) * size,
-            take: size,
-            include: {
-              tags: { include: { tag: true } },
-              account: {
-                select: {
-                  image: true,
-                  nickname: true,
-                  name: true,
-                  id: true,
-                },
-              },
-              attachments: true,
-              _count: {
-                select: {
-                  comments: true,
-                },
+      const { page, size, searchText } = input;
+      const query = async () => {
+        return await prisma.notes.findMany({
+          where: {
+            ...publicNoteWhere(),
+            ...(searchText != '' && { content: { contains: searchText, mode: 'insensitive' } }),
+          },
+          orderBy: [{ isTop: 'desc' }, { updatedAt: 'desc' }],
+          skip: (page - 1) * size,
+          take: size,
+          include: {
+            tags: { include: { tag: true } },
+            account: {
+              select: {
+                image: true,
+                nickname: true,
+                name: true,
+                id: true,
               },
             },
-          });
-        },
-        { ttl: 1000 * 5 },
-      );
+            attachments: true,
+            _count: {
+              select: {
+                comments: true,
+              },
+            },
+          },
+        });
+      };
+      // The key holds only the page. Search text is unbounded input from anonymous callers.
+      return searchText ? query() : cache.wrap(`/v1/note/public-list:${page}:${size}`, query, { ttl: 1000 * 5 });
     }),
   listByIds: authProcedure
     .meta({ openapi: { method: 'POST', path: '/v1/note/list-by-ids', summary: 'Query notes list by ids', protect: true, tags: ['Note'] } })
@@ -401,6 +410,7 @@ export const noteRouter = router({
             orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
           },
           references: {
+            where: { toNote: visibleNoteWhere(Number(ctx.id)) },
             select: {
               toNoteId: true,
               toNote: {
@@ -413,6 +423,7 @@ export const noteRouter = router({
             },
           },
           referencedBy: {
+            where: { fromNote: visibleNoteWhere(Number(ctx.id)) },
             select: {
               fromNoteId: true,
               fromNote: {
@@ -513,7 +524,9 @@ export const noteRouter = router({
               id: true,
             },
           },
+          // A share covers its own note. Linked notes appear only if they are public too.
           references: {
+            where: { toNote: publicNoteWhere() },
             select: {
               toNoteId: true,
               toNote: {
@@ -645,6 +658,7 @@ export const noteRouter = router({
           },
           attachments: true,
           references: {
+            where: { toNote: visibleNoteWhere(Number(ctx.id)) },
             select: {
               toNoteId: true,
               toNote: {
@@ -657,6 +671,7 @@ export const noteRouter = router({
             },
           },
           referencedBy: {
+            where: { fromNote: visibleNoteWhere(Number(ctx.id)) },
             select: {
               fromNoteId: true,
               fromNote: {
@@ -875,6 +890,12 @@ export const noteRouter = router({
     .mutation(async function ({ input, ctx }) {
       let { id, isArchived, isRecycle, type, attachments, content, isTop, isShare, references } = input;
 
+      // A restricted token creates notes. Updating one would also return, share or recycle it.
+      const restricted = isRestrictedToken(ctx);
+      if (restricted && id) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'This token can only create new notes' });
+      }
+
       // Check for internal sharing permission if updating an existing note
       if (id) {
         const notePermission = await prisma.notes.findFirst({
@@ -925,9 +946,23 @@ export const noteRouter = router({
         id,
         markdownImages,
       );
+      // It cannot upload, so any file it names is one it should not be able to share.
+      if (restricted && preparedAttachments.length > 0) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'This token cannot attach existing files' });
+      }
       attachments = preparedAttachments.map(file => ({
         path: file.path, name: file.name, size: Number(file.size), type: file.type,
       }));
+
+      // Link only to notes the caller may read, because linked notes are returned with their text.
+      if (references?.length) {
+        const linkable = await prisma.notes.findMany({
+          where: { id: { in: references }, ...visibleNoteWhere(Number(ctx.id)) },
+          select: { id: true },
+        });
+        const linkableIds = new Set(linkable.map((i) => i.id));
+        references = references.filter((i) => linkableIds.has(i));
+      }
 
       const handleAddTags = async (tagTree: TagTreeNode[], parentTag: Prisma.tagCreateManyInput | undefined, noteId?: number) => {
         for (const i of tagTree) {
@@ -1038,7 +1073,10 @@ export const noteRouter = router({
         const needToBeDeletedRelationTags = _.difference(oldTagsString, newTagsString);
 
         // handle references
-        const oldReferences = await prisma.noteReference.findMany({ where: { fromNoteId: note.id } });
+        // An editor does not see links to notes hidden from them, so those must survive the save.
+        const oldReferences = await prisma.noteReference.findMany({
+          where: { fromNoteId: note.id, toNote: visibleNoteWhere(Number(ctx.id)) },
+        });
         const oldReferencesIds = oldReferences.map((ref) => ref.toNoteId);
         if (references !== undefined) {
           const needToBeAddedReferences = _.difference(references || [], oldReferencesIds);
@@ -1205,7 +1243,7 @@ export const noteRouter = router({
           if (config?.isUseAiPostProcessing) {
             try {
               // Run post-processing asynchronously to not block the response
-              AiService.postProcessNote({ noteId: note.id, ctx }).catch((err) => {
+              AiService.postProcessNote({ noteId: note.id, ctx: { ...ctx, permissions: undefined }, allowTools: !restricted }).catch((err) => {
                 console.error('Error in post-processing note:', err);
               });
             } catch (error) {
@@ -1367,10 +1405,16 @@ export const noteRouter = router({
     )
     .mutation(async function ({ input, ctx }) {
       const { noteId, type } = input;
+      const visible = visibleNoteWhere(Number(ctx.id));
+
+      const note = await prisma.notes.findFirst({ where: { id: noteId, ...visible }, select: { id: true } });
+      if (!note) {
+        throw new Error('Note not found or you do not have access');
+      }
 
       if (type === 'references') {
         const references = await prisma.noteReference.findMany({
-          where: { fromNoteId: noteId },
+          where: { fromNoteId: noteId, toNote: visible },
           include: {
             toNote: {
               include: {
@@ -1394,7 +1438,7 @@ export const noteRouter = router({
         }));
       } else {
         const referencedBy = await prisma.noteReference.findMany({
-          where: { toNoteId: noteId },
+          where: { toNoteId: noteId, fromNote: visible },
           include: {
             fromNote: {
               include: {
@@ -1663,6 +1707,14 @@ export const noteRouter = router({
     ))
     .mutation(async function ({ input, ctx }) {
       const { id } = input;
+      // Only the owner can manage internal shares, see internalShareNote
+      const note = await prisma.notes.findFirst({
+        where: { id, accountId: Number(ctx.id) },
+        select: { id: true },
+      });
+      if (!note) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Note not found' });
+      }
       // Get users with internal access
       const sharedUsers = await prisma.noteInternalShare.findMany({
         where: { noteId: id },

@@ -4,9 +4,12 @@ import crypto from 'crypto';
 import { Feed } from "feed";
 import jwt from 'jsonwebtoken';
 import { prisma } from "@server/prisma";
+import { publicNoteWhere } from "./publicNotes";
 import { User } from "@server/context";
 import { Request as ExpressRequest } from 'express';
 import { getGlobalConfig } from "@server/routerTrpc/config";
+import { isRestrictedToken } from "./tokenScope";
+import { cache } from "@shared/lib/cache";
 
 type SendWebhookOptions = {
   activityType?: string;
@@ -67,18 +70,7 @@ export async function generateFeed(userId: number, origin: string, rows: number 
   const notes = await prisma.notes.findMany({
     where: {
       ...hasAccountId,
-      isShare: true,
-      sharePassword: "",
-      OR: [
-        {
-          shareExpiryDate: {
-            gt: new Date()
-          }
-        },
-        {
-          shareExpiryDate: null
-        }
-      ]
+      ...publicNoteWhere()
     },
     orderBy: { updatedAt: 'desc' },
     take: rows,
@@ -193,31 +185,39 @@ export const generateToken = async (user: any, twoFactorVerified = false) => {
   );
 };
 
-export const verifyToken = async (token: string) => {
+// Restricted tokens are rejected unless the caller enforces their scopes itself.
+export const verifyToken = async (token: string, { allowRestricted = false } = {}) => {
   const secret = await getNextAuthSecret();
+  let decoded: User;
   try {
-    const decoded = jwt.verify(token, secret) as User;
-    return decoded;
+    decoded = jwt.verify(token, secret) as User;
   } catch (error) {
     console.error('Token verification failed:', error);
     return null;
   }
+  if (isRestrictedToken(decoded) && !allowRestricted) return null;
+  // A valid signature is not enough: the account may have been deleted since.
+  // Shares its cache entry with JwtStrategy, so most requests need no query.
+  const account = await cache.wrap(`user_by_id_${decoded.sub}`, async () => {
+    return await prisma.accounts.findUnique({ where: { id: Number(decoded.sub) } });
+  }, { ttl: 20 * 1000 });
+  return account ? decoded : null;
 };
 
-export const getTokenFromRequest = async (req: ExpressRequest) => {
+export const getTokenFromRequest = async (req: ExpressRequest, options: { allowRestricted?: boolean } = {}) => {
   try {
     if (req.headers && typeof req.headers === 'object') {
       const authHeader = req.headers.authorization;
       if (authHeader) {
         const token = authHeader.replace("Bearer ", "");
-        const tokenData = await verifyToken(token);
+        const tokenData = await verifyToken(token, options);
         if (tokenData) return { ...tokenData, id: tokenData.sub, token };
       }
     }
 
     if (req.query && req.query.token) {
       const token = req.query.token as string;
-      const tokenData = await verifyToken(token);
+      const tokenData = await verifyToken(token, options);
       if (tokenData) return { ...tokenData, id: tokenData.sub, token };
     }
 

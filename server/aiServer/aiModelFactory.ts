@@ -17,6 +17,7 @@ import { createScheduledTaskTool, deleteScheduledTaskTool, listScheduledTasksToo
 import { getMcpMastraTools, hasMcpServers } from './mcp';
 import { rerank } from '@mastra/rag';
 import { prisma } from '@server/prisma';
+import { visibleNoteWhere } from '@server/lib/noteAccess';
 import { getGlobalConfig } from '@server/routerTrpc/config';
 import fs from 'fs';
 import path from 'path';
@@ -97,6 +98,7 @@ export class AiModelFactory {
               orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
             },
             references: {
+              where: { toNote: visibleNoteWhere(accountId) },
               select: {
                 toNoteId: true,
                 toNote: {
@@ -109,6 +111,7 @@ export class AiModelFactory {
               },
             },
             referencedBy: {
+              where: { fromNote: visibleNoteWhere(accountId) },
               select: {
                 fromNoteId: true,
                 fromNote: {
