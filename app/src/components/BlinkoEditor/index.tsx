@@ -37,6 +37,12 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
     if (!isCreateMode && !editNote?.id) throw new Error(t('note-not-found'))
     return writer.current ??= blinko.autosaves.open(editNote?.id, base)
   }
+  // Some lists return notes without their links. An empty list then means unknown, not removed.
+  const linksKnown = useRef(isCreateMode || !!editNote?.references)
+  const withKnownLinks = (snapshot: Snapshot): Snapshot => {
+    if (snapshot.references?.length) linksKnown.current = true
+    return linksKnown.current ? snapshot : { ...snapshot, references: undefined }
+  }
   const finish = () => {
     const current = writer.current
     if (!current) return
@@ -149,7 +155,7 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
     <Editor
       canLeave={canLeave}
       autosave={{
-        stage: (snapshot: Snapshot) => getWriter().stage(snapshot),
+        stage: (snapshot: Snapshot) => getWriter().stage(withKnownLinks(snapshot)),
         flush: () => { void writer.current?.flush() },
         finish,
       }}
@@ -185,10 +191,10 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
         if (!isCreateMode && id == null) throw new Error(t('note-not-found'))
         store.noteContent = content
         const current = getWriter()
-        current.stage({
+        current.stage(withKnownLinks({
           type: noteType, references, content, metadata,
           attachments: files.map(i => ({ name: i.name, path: i.uploadPath, size: i.size, type: i.type }))
-        }, true)
+        }), true)
         if (!await current.flush()) throw new Error(t('operation-failed'))
         if (writer.current !== current || store.noteContent !== content) return false
         current.finish()

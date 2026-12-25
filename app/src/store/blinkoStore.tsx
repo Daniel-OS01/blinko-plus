@@ -233,7 +233,7 @@ export class BlinkoStore implements Store {
         isTop,
         isShare,
         showToast = true,
-        references = [],
+        references,
         createdAt: inputCreatedAt,
         updatedAt: inputUpdatedAt,
         metadata
@@ -250,7 +250,7 @@ export class BlinkoStore implements Store {
           attachments: attachments || [],
           isTop: !!isTop,
           isShare: !!isShare,
-          references: references.map(refId => ({ toNoteId: refId })),
+          references: (references ?? []).map(refId => ({ toNoteId: refId })),
           createdAt: now,
           updatedAt: now,
           isOffline: true,

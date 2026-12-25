@@ -3,7 +3,8 @@ import type { NoteType } from '@shared/lib/types';
 export type Snapshot = {
   content: string;
   type: NoteType;
-  references: number[];
+  // Left out when the note was opened without its links, so saving keeps them.
+  references?: number[];
   attachments: { name: string; path: string; size: number; type: string }[];
   metadata?: Record<string, unknown>;
 };
