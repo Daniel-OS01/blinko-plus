@@ -52,6 +52,7 @@ const db: any = {
     },
   },
   noteHistory: {
+    groupBy: async () => [],
     findFirst: async () => history.at(-1) ?? null,
     create: async ({ data }: any) => { writes++; history.push(data); return data; },
   },

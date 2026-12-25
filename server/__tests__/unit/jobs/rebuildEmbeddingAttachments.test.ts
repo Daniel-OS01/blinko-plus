@@ -16,7 +16,11 @@ mock.module('../../../prisma', () => ({
       findUnique: async () => ({ value: structuredClone(progress) }),
       upsert: async ({ update }: any) => { progress = structuredClone(update.value); },
     },
-    notes: { findMany: async ({ where }: any) => notes.filter((note) => !where.id?.notIn.includes(note.id)) },
+    notes: {
+      aggregate: async () => ({ _count: notes.length, _max: { id: 3 } }),
+      findMany: async ({ where: { AND: [filter, { id }] } }: any) =>
+        notes.filter((note) => !filter.id?.notIn.includes(note.id) && note.id > id.gt && note.id <= id.lte),
+    },
   },
 }));
 mock.module('../../../jobs/baseScheduleJob', () => ({ BaseScheduleJob: class {} }));
