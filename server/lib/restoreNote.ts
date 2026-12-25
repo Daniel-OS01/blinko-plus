@@ -46,11 +46,20 @@ export function restoredNoteData(note: any, keepShare: boolean): Prisma.notesUnc
 }
 
 // Point file links at the new name of a file that was renamed on extraction.
-export const remapFileLinks = (content: string, renamed: Map<string, string>) =>
-  content.replace(/\/api\/file\/[^\s)"<>?#]+/g, (url) => {
-    try {
-      return renamed.get(url) ?? renamed.get(decodeURIComponent(url)) ?? url;
-    } catch {
-      return url;
-    }
-  });
+// Only the renamed paths themselves are searched for, so any character a file
+// name may hold is handled. One pass: a replacement is never replaced again.
+export const remapFileLinks = (content: string, renamed: Map<string, string>) => {
+  const links = new Map<string, string>();
+  for (const [from, to] of renamed) {
+    links.set(from, to);
+    links.set(encodeURI(from), encodeURI(to));
+  }
+  if (!links.size) return content;
+  const keys = [...links.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // A match followed by more of a file name is a link to a different file. A
+  // dot counts only when more follows, as it may just end a sentence.
+  const pattern = new RegExp(`(?:${keys.join('|')})(?![\\p{L}\\p{M}\\p{N}_%~+/-]|\\.[\\p{L}\\p{N}_])`, 'gu');
+  return content.replace(pattern, (link) => links.get(link)!);
+};

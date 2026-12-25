@@ -42,8 +42,13 @@ const prisma: any = {
   },
   attachments: { findMany: async () => db.attachments, createMany: createMany(() => db.attachments) },
   noteReference: { createMany: createMany(() => db.noteReference) },
-  $transaction: async (run: any) => run(prisma),
+  $transaction: async (run: any) => {
+    if (failTransaction(db.notes.at(-1))) throw new Error('transaction failed');
+    return run(prisma);
+  },
 };
+let failTransaction: (created: any) => boolean;
+let failCleanup: boolean;
 const defaults = {
   isArchived: false, isRecycle: false, isShare: false, isTop: false, isReviewed: false, sharePassword: '',
   shareEncryptedUrl: null, shareExpiryDate: null, shareMaxView: 0, shareViewCount: 0, sortOrder: 0, metadata: null,
@@ -59,12 +64,16 @@ mock.module('../../../routerTrpc/_app', () => ({ createCaller: (ctx: any) => ({ 
     content: input.content, type: input.type, isTop: !!input.isTop, isShare: !!input.isShare, createdAt: new Date(), updatedAt: new Date() };
   db.notes.push(row);
   return row;
+}, deleteMany: async ({ ids }: any) => {
+  if (failCleanup) throw new Error('cleanup failed');
+  db.notes = db.notes.filter((note) => !(ids.includes(note.id) && note.accountId === ctx.id));
 } } }) }));
 mock.module('../../../routerTrpc/notification', () => ({ CreateNotification: async () => {} }));
 mock.module('../../../routerTrpc/config', () => ({ getGlobalConfig: async () => ({}) }));
 mock.module('../../../lib/helper', () => ({ resetSequences: async () => {} }));
 mock.module('../../../jobs/baseScheduleJob', () => ({ BaseScheduleJob: class {} }));
 const { DBJob } = await import('../../../jobs/dbjob');
+const { remapFileLinks } = await import('../../../lib/restoreNote');
 
 const stamp = '2024-01-02T03:04:05.000Z';
 const expiry = '2030-01-01T00:00:00.000Z';
@@ -94,23 +103,31 @@ async function backup() {
   return new AdmZip(await readFile(path.join(files, 'blinko_export.bko')));
 }
 
-async function restore(zip: AdmZip) {
+async function restoreResults(zip: AdmZip, inUse: { notes?: any[]; attachments?: any[] } = {}) {
   const file = path.join(pgdump, 'upload.zip');
   zip.writeZip(file);
   // The target already uses the backup's note id, attachment id and file path.
   await writeFile(path.join(files, 'pic.png'), 'belongs to someone else');
   db = {
     accounts: [{ id: 1, name: 'other', role: 'user' }, { id: 50, name: 'dana', role: 'superadmin' }],
-    notes: [note(11, 'של מישהו אחר')],
-    attachments: [{ id: 8, name: 'pic.png', path: '/api/file/pic.png', noteId: 11, accountId: 1 }],
+    notes: [note(11, 'של מישהו אחר'), ...(inUse.notes ?? [])],
+    attachments: [{ id: 8, name: 'pic.png', path: '/api/file/pic.png', noteId: 11, accountId: 1 }, ...(inUse.attachments ?? [])],
     noteReference: [],
   };
   const results: any[] = [];
   for await (const result of DBJob.RestoreDB(file, {} as any)) results.push(result);
-  expect(results.filter((result) => result.type === 'error')).toEqual([]);
+  return results.filter((result) => result.type === 'error');
 }
 
-beforeEach(() => { upserts.length = 0; });
+async function restore(zip: AdmZip) {
+  expect(await restoreResults(zip)).toEqual([]);
+}
+
+beforeEach(() => {
+  upserts.length = 0;
+  failTransaction = () => false;
+  failCleanup = false;
+});
 
 test('a restored note keeps its flags, timestamps, share protection and references', async () => {
   await restore(await backup());
@@ -146,4 +163,60 @@ test('a backup that does not record share protection restores shared notes as pr
   expect(db.notes).toHaveLength(6);
   expect(db.notes.filter((row) => row.isShare)).toEqual([]);
   expect(byContent('ארכיון').isArchived).toBe(true);
+});
+
+test('a share token already used on the target restores the copy as not shared', async () => {
+  const errors = await restoreResults(await backup(), {
+    notes: [note(12, 'קיים', { isShare: true, shareEncryptedUrl: 'tokpass1' })],
+  });
+  expect(errors).toEqual([]);
+  expect(byContent('סיסמה')).toMatchObject({ isShare: false, shareEncryptedUrl: null });
+  expect(db.notes.filter((row) => row.shareEncryptedUrl === 'tokpass1').map((row) => row.id)).toEqual([12]);
+});
+
+test('renamed file links are remapped whatever characters the name holds', () => {
+  const renamed = new Map([
+    ['/api/file/תמונה_(1)_x.png', '/api/file/תמונה_(1)_x_new.png'],
+    ['/api/file/pic_x.png', '/api/file/pic_x_new.png'],
+    ['/api/file/a', '/api/file/b'],
+    ['/api/file/b', '/api/file/c'],
+  ]);
+  const raw = "![a](/api/file/תמונה_(1)_x.png) <img src='/api/file/pic_x.png'> /api/file/a.";
+  expect(remapFileLinks(raw, renamed))
+    .toBe("![a](/api/file/תמונה_(1)_x_new.png) <img src='/api/file/pic_x_new.png'> /api/file/b.");
+  expect(remapFileLinks(`![a](${encodeURI('/api/file/תמונה_(1)_x.png')}?thumbnail=true)`, renamed))
+    .toBe(`![a](${encodeURI('/api/file/תמונה_(1)_x_new.png')}?thumbnail=true)`);
+  const longer = '/api/file/pic_x.png.bak /api/file/pic_x.pngx /api/file/ab /api/file/a.txt /api/file/a-1 /api/file/a/1';
+  expect(remapFileLinks(longer, renamed)).toBe(longer);
+});
+
+test('an attachment that cannot be restored is reported with its note and file', async () => {
+  const zip = await backup();
+  const data = JSON.parse(zip.readAsText('pgdump/bak.json'));
+  data.notes[0].attachments[0].path = '/api/s3file/pic.png';
+  zip.updateFile('pgdump/bak.json', Buffer.from(JSON.stringify(data)));
+  const theirs = { id: 9, name: 'pic.png', path: '/api/s3file/pic.png', noteId: 11, accountId: 1 };
+  const errors = await restoreResults(zip, { attachments: [theirs] });
+  expect(errors).toHaveLength(1);
+  expect(errors[0].content).toContain('dana - פעיל');
+  expect(errors[0].content).toContain('pic.png (/api/s3file/pic.png)');
+  expect(db.attachments.filter((file) => file.path === theirs.path)).toEqual([theirs]);
+});
+
+test('a note whose restore fails part way is removed, and only that note', async () => {
+  failTransaction = (created) => created.content.startsWith('אשפה');
+  const errors = await restoreResults(await backup());
+  expect(errors.map((result) => result.error.message)).toEqual(['transaction failed']);
+  expect(byContent('אשפה')).toBeUndefined();
+  expect(db.notes).toHaveLength(5);
+  // Nothing may point at the removed note.
+  expect(db.noteReference).toEqual([]);
+});
+
+test('a failed removal is reported after the error that caused it', async () => {
+  failTransaction = (created) => created.content.startsWith('אשפה');
+  failCleanup = true;
+  const errors = await restoreResults(await backup());
+  expect(errors.map((result) => result.error.message)).toEqual(['transaction failed', 'cleanup failed']);
+  expect(byContent('ארכיון')).toBeDefined();
 });

@@ -327,16 +327,17 @@ export class DBJob extends BaseScheduleJob {
           continue;
         }
 
+        const userCaller = createCaller({
+          name: accountInfo.name,
+          sub: accountInfo.id,
+          role: accountInfo.role,
+          id: accountInfo.id,
+          exp: 0,
+          iat: 0,
+        });
+        // Set while the created note still lacks its flags, links and files.
+        let unfinishedNoteId: number | undefined;
         try {
-          let ctx = {
-            name: accountInfo.name,
-            sub: accountInfo.id,
-            role: accountInfo.role,
-            id: accountInfo.id,
-            exp: 0,
-            iat: 0,
-          }
-          const userCaller = createCaller(ctx);
           const content = remapFileLinks(note.content, renamedFiles);
           // Saving a note moves files linked as Markdown images onto it. The
           // space keeps the image valid but leaves other notes' files alone; the
@@ -347,7 +348,7 @@ export class DBJob extends BaseScheduleJob {
             type: note.type,
             isTop: note.isTop,
           });
-          noteIdMap.set(note.id, createdNote.id);
+          unfinishedNoteId = createdNote.id;
 
           // A share link must keep leading to the note that already uses it.
           const keepShare = canRestoreShare(note) && !(note.shareEncryptedUrl && await prisma.notes.findFirst({
@@ -361,8 +362,9 @@ export class DBJob extends BaseScheduleJob {
             noteId: createdNote.id,
             accountId: accountInfo.id
           }));
-          // Not in the archive (S3) and in use here: a second record would share
-          // one file between two owners, so report it instead.
+          // Not in the archive (S3) and in use here: the file cannot be copied,
+          // and linking another record's file would share it between owners. This
+          // attachment is left out and reported.
           const conflicts = attachments.filter((attachment: any) => existingPaths.has(attachment.path));
 
           await prisma.$transaction(async (tx) => {
@@ -374,12 +376,14 @@ export class DBJob extends BaseScheduleJob {
               data: attachments.filter((attachment: any) => !conflicts.includes(attachment))
             });
           });
+          unfinishedNoteId = undefined;
+          noteIdMap.set(note.id, createdNote.id);
           current += attachments.length;
 
           for (const attachment of conflicts) {
             yield {
               type: 'error',
-              content: `Attachment path already in use: ${attachment.name}`,
+              content: `Attachment not restored for note "${note.account.name} - ${note.content.slice(0, 30)}": file ${attachment.name} (${attachment.path}) is already used by another attachment`,
               error: new Error('Attachment path already in use'),
               progress: { current, total }
             };
@@ -392,12 +396,30 @@ export class DBJob extends BaseScheduleJob {
           };
 
         } catch (error) {
+          // Remove the half restored note before reporting, so that it happens
+          // even if the caller stops reading at the first error.
+          let cleanupError: unknown;
+          if (unfinishedNoteId !== undefined) {
+            try {
+              await userCaller.notes.deleteMany({ ids: [unfinishedNoteId] });
+            } catch (failure) {
+              cleanupError = failure;
+            }
+          }
           yield {
             type: 'error',
             content: note.content.slice(0, 30),
             error,
             progress: { current, total }
           };
+          if (cleanupError) {
+            yield {
+              type: 'error',
+              content: `Half restored note ${unfinishedNoteId} could not be removed: ${note.content.slice(0, 30)}`,
+              error: cleanupError,
+              progress: { current, total }
+            };
+          }
           continue;
         }
       }
