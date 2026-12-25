@@ -2,6 +2,7 @@ import { withAttachmentShareLinks } from '../lib/attachmentShare';
 import { prepareAttachmentBindings, bindPreparedAttachments } from '../lib/attachmentBinding';
 
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
 import { prisma } from '../prisma';
 import { Prisma } from '@prisma/client';
 import { helper, TagTreeNode } from '@shared/lib/helper';
@@ -1695,6 +1696,14 @@ export const noteRouter = router({
     ))
     .mutation(async function ({ input, ctx }) {
       const { id } = input;
+      // Only the owner can manage internal shares, see internalShareNote
+      const note = await prisma.notes.findFirst({
+        where: { id, accountId: Number(ctx.id) },
+        select: { id: true },
+      });
+      if (!note) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Note not found' });
+      }
       // Get users with internal access
       const sharedUsers = await prisma.noteInternalShare.findMany({
         where: { noteId: id },
