@@ -240,7 +240,6 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
               } else {
                 results.push({ type: 'error', content: note?.content.slice(0, 30) ?? '', error: result.error, timestamp: new Date().toISOString() });
                 hasFailure = true;
-                failedIds.add(note.id);
               }
             }
 
@@ -271,13 +270,12 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
               }
             }
 
-            // Nothing left to retry when everything unindexed was skipped on purpose
-            if (hasSkipped && !hasFailure) {
-              noteProcessed = true;
-            }
-
-            if (noteProcessed) {
+            // One failed part keeps the note open for a retry. Parts skipped on purpose do not.
+            if (hasFailure) {
+              failedIds.add(note.id);
+            } else if (noteProcessed || hasSkipped) {
               processedIds.add(note.id);
+              failedIds.delete(note.id);
               current++;
             }
 
@@ -300,6 +298,7 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
 
           } catch (error: any) {
             console.error(`[${new Date().toISOString()}] error processing note ${note.id}:`, error);
+            failedIds.add(note.id);
             results.push({ type: 'error', content: note.content.slice(0, 30), error: error?.toString(), timestamp: new Date().toISOString() });
           }
         }

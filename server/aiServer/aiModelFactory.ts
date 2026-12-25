@@ -28,14 +28,15 @@ import { aiModels } from '@shared/index';
 import { MastraVoice } from '@mastra/core/voice';
 
 export class AiModelFactory {
-  /** Deletes every indexed chunk of a note. A re-indexed note keeps the chunks of its attachments, which are indexed separately. */
-  static async queryAndDeleteVectorById(targetId: number, { keepAttachments = false } = {}) {
+  /** Deletes the indexed chunks of a note: all of them, only those of its own text, or only those of one attachment. */
+  static async queryAndDeleteVectorById(targetId: number, only?: 'text' | { filePath: string }) {
     try {
+      const filter = only === 'text' ? " AND metadata->>'isAttachment' IS NULL" : only ? " AND metadata->>'filePath' = ?" : '';
       const { VectorStore } = await AiModelFactory.GetProvider();
       //@ts-ignore
       const result = await VectorStore.turso.execute({
-        sql: `DELETE FROM 'blinko' WHERE metadata->>'id' = ?${keepAttachments ? " AND metadata->>'isAttachment' IS NULL" : ''}`,
-        args: [targetId],
+        sql: `DELETE FROM 'blinko' WHERE metadata->>'id' = ?${filter}`,
+        args: typeof only === 'object' ? [targetId, only.filePath] : [targetId],
       });
       return { success: true, deleted: Number(result.rowsAffected) };
     } catch (error) {

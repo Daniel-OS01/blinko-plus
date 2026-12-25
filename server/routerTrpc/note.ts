@@ -1822,8 +1822,6 @@ export async function deleteNotes(ids: number[], ctx: Context) {
           where: { id: { in: note.attachments.map((i) => i.id) } },
         });
       }
-
-      AiModelFactory.queryAndDeleteVectorById(note.id);
     }
   };
 
@@ -1831,5 +1829,7 @@ export async function deleteNotes(ids: number[], ctx: Context) {
   await prisma.comments.deleteMany({ where: { noteId: { in: ids } } });
   await prisma.notes.deleteMany({ where: { id: { in: ids }, accountId: Number(ctx.id) } });
   await prisma.noteHistory.deleteMany({ where: { noteId: { in: ids }, accountId: Number(ctx.id) } });
+  // After the rows are gone, so indexing that is still running finds no note to add.
+  for (const note of notes) void AiService.embeddingDelete({ id: note.id });
   return { ok: true };
 }

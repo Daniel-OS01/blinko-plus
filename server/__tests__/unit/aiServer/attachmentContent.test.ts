@@ -20,13 +20,14 @@ mock.module('../../../aiServer/aiModelFactory', () => ({
   AiModelFactory: {
     GetProvider: async () => ({ VectorStore: { upsert }, Embeddings: {} }),
     globalConfig: async () => ({ excludeEmbeddingTagId }),
+    queryAndDeleteVectorById: async () => ({ success: true }),
   },
 }));
 mock.module('../../../lib/files', () => ({ FileService: { getFile } }));
 mock.module('../../../routerTrpc/notification', () => ({ CreateNotification: async () => {} }));
 mock.module('../../../routerTrpc/_app', () => ({ userCaller: () => ({}) }));
 mock.module('../../../jobs/rebuildEmbeddingJob', () => ({ RebuildEmbeddingJob: {} }));
-mock.module('@server/lib/helper', () => ({ getAllPathTags: async () => [] }));
+mock.module('@server/lib/helper', () => ({ getAllPathTags: async () => [], SendWebhook: async () => {} }));
 mock.module('@server/lib/commentWebhook', () => ({ commentWebhookInclude: {}, sendCommentWebhook: async () => {} }));
 mock.module('ai', () => ({ embedMany: async ({ values }: any) => ({ embeddings: values.map(() => [0]) }) }));
 
