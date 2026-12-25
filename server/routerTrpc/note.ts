@@ -182,17 +182,24 @@ export const noteRouter = router({
       if (startDate && endDate) {
         where.createdAt = { gte: startDate, lte: endDate };
       }
+      // where.OR holds the access check, so filters with alternatives go into where.AND.
+      const contentFilters: Prisma.notesWhereInput[] = [];
       if (withLink) {
-        where.OR = [{ content: { contains: 'http://', mode: 'insensitive' } }, { content: { contains: 'https://', mode: 'insensitive' } }];
+        contentFilters.push({
+          OR: [{ content: { contains: 'http://', mode: 'insensitive' } }, { content: { contains: 'https://', mode: 'insensitive' } }],
+        });
       }
       if (hasTodo) {
-        where.OR = [
-          { content: { contains: '- [ ]', mode: 'insensitive' } },
-          { content: { contains: '- [x]', mode: 'insensitive' } },
-          { content: { contains: '* [ ]', mode: 'insensitive' } },
-          { content: { contains: '* [x]', mode: 'insensitive' } },
-        ];
+        contentFilters.push({
+          OR: [
+            { content: { contains: '- [ ]', mode: 'insensitive' } },
+            { content: { contains: '- [x]', mode: 'insensitive' } },
+            { content: { contains: '* [ ]', mode: 'insensitive' } },
+            { content: { contains: '* [x]', mode: 'insensitive' } },
+          ],
+        });
       }
+      where.AND = contentFilters;
       const config = await getGlobalConfig({ ctx });
       let timeOrderBy = config?.isOrderByCreateTime ? { createdAt: orderBy } : { updatedAt: orderBy };
 
