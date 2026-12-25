@@ -21,6 +21,7 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getGlobalConfig } from "../routerTrpc/config";
 import { resetSequences } from '@server/lib/helper';
 import { RestoreResult } from '@shared/lib/types';
+import { backupNoteFields, canRestoreShare, remapFileLinks, restoredNoteData } from '../lib/restoreNote';
 
 export type ExportTimeRange = 'day' | 'week' | 'month' | 'quarter';
 
@@ -49,12 +50,7 @@ export class DBJob extends BaseScheduleJob {
           id: true,
           account: true,
           content: true,
-          isArchived: true,
-          isShare: true,
-          isTop: true,
-          createdAt: true,
-          updatedAt: true,
-          type: true,
+          ...backupNoteFields,
           attachments: true,
           tags: true,
           references: true,
@@ -197,13 +193,27 @@ export class DBJob extends BaseScheduleJob {
         return count;
       })();
 
+      // A file already registered here belongs to an existing note or user, so
+      // the backup's file of the same path is extracted under a new name.
+      const existingPaths = new Set(
+        (await prisma.attachments.findMany({ select: { path: true } })).map((file) => file.path)
+      );
+      const renamedFiles = new Map<string, string>();
+
       const zipFileForExtract = await yauzl.open(filePath);
       for await (const entry of zipFileForExtract) {
         if (entry.filename.endsWith('/')) {
           await fs.promises.mkdir(path.join(ROOT_PATH, entry.filename), { recursive: true });
           continue;
         }
-        const targetPath = path.join(ROOT_PATH, entry.filename);
+        let targetName = entry.filename;
+        const filePathInApi = entry.filename.replace(/^files\//, '/api/file/');
+        if (existingPaths.has(filePathInApi)) {
+          const { dir, name, ext } = path.posix.parse(entry.filename);
+          targetName = path.posix.join(dir, `${name}_${randomUUID()}${ext}`);
+          renamedFiles.set(filePathInApi, targetName.replace(/^files\//, '/api/file/'));
+        }
+        const targetPath = path.join(ROOT_PATH, targetName);
         await fs.promises.mkdir(path.dirname(targetPath), { recursive: true });
         
         try {
@@ -293,6 +303,7 @@ export class DBJob extends BaseScheduleJob {
         }
       }
 
+      const noteIdMap = new Map<number, number>();
       for (const note of backupData.notes) {
         current++;
         if (!note.account?.name) {
@@ -317,51 +328,66 @@ export class DBJob extends BaseScheduleJob {
         }
 
         try {
-          await prisma.$transaction(async (tx) => {
-            let ctx = {
-              name: accountInfo.name,
-              sub: accountInfo.id,
-              role: accountInfo.role,
-              id: accountInfo.id,
-              exp: 0,
-              iat: 0,
-            }
-            const userCaller = createCaller(ctx);
-            const createdNote = await userCaller.notes.upsert({
-              content: note.content,
-              isArchived: note.isArchived,
-              type: note.type,
-              isTop: note.isTop,
-              isShare: note.isShare,
-            });
-
-            if (createdNote.id) {
-              const account = accountMap.get(note.account.name);
-              await tx.notes.update({
-                where: { id: createdNote.id },
-                data: {
-                  accountId: account.id,
-                  createdAt: note.createdAt,
-                  updatedAt: note.updatedAt,
-                }
-              });
-              if (note.attachments?.length) {
-                const attachmentData = note.attachments.map((attachment: any) => ({
-                  ...attachment,
-                  noteId: createdNote.id
-                }));
-                await tx.attachments.createMany({
-                  data: attachmentData,
-                  skipDuplicates: true
-                });
-                current += note.attachments.length;
-              }
-            }
+          let ctx = {
+            name: accountInfo.name,
+            sub: accountInfo.id,
+            role: accountInfo.role,
+            id: accountInfo.id,
+            exp: 0,
+            iat: 0,
+          }
+          const userCaller = createCaller(ctx);
+          const content = remapFileLinks(note.content, renamedFiles);
+          // Saving a note moves files linked as Markdown images onto it. The
+          // space keeps the image valid but leaves other notes' files alone; the
+          // exact content is written below. Shares are also set only there, so
+          // a protected note is never public in between.
+          const createdNote = await userCaller.notes.upsert({
+            content: content.replace(/\]\(\/api\//g, ']( /api/'),
+            type: note.type,
+            isTop: note.isTop,
           });
+          noteIdMap.set(note.id, createdNote.id);
+
+          // A share link must keep leading to the note that already uses it.
+          const keepShare = canRestoreShare(note) && !(note.shareEncryptedUrl && await prisma.notes.findFirst({
+            where: { shareEncryptedUrl: note.shareEncryptedUrl },
+            select: { id: true }
+          }));
+          const attachments = (note.attachments ?? []).map(({ id, noteId, accountId, metadata, ...attachment }: any) => ({
+            ...attachment,
+            metadata: metadata ?? undefined,
+            path: renamedFiles.get(attachment.path) ?? attachment.path,
+            noteId: createdNote.id,
+            accountId: accountInfo.id
+          }));
+          // Not in the archive (S3) and in use here: a second record would share
+          // one file between two owners, so report it instead.
+          const conflicts = attachments.filter((attachment: any) => existingPaths.has(attachment.path));
+
+          await prisma.$transaction(async (tx) => {
+            await tx.notes.update({
+              where: { id: createdNote.id },
+              data: { content, ...restoredNoteData(note, keepShare) }
+            });
+            await tx.attachments.createMany({
+              data: attachments.filter((attachment: any) => !conflicts.includes(attachment))
+            });
+          });
+          current += attachments.length;
+
+          for (const attachment of conflicts) {
+            yield {
+              type: 'error',
+              content: `Attachment path already in use: ${attachment.name}`,
+              error: new Error('Attachment path already in use'),
+              progress: { current, total }
+            };
+          }
 
           yield {
             type: 'success',
-            content: note.account.name + ' - ' + note.content.slice(0, 30),
+            content: note.account.name + ' - ' + note.content.slice(0, 30) + (note.isShare && !keepShare ? ' (restored as not shared)' : ''),
             progress: { current, total }
           };
 
@@ -375,6 +401,16 @@ export class DBJob extends BaseScheduleJob {
           continue;
         }
       }
+
+      const references = backupData.notes
+        .flatMap((note: any) => note.references ?? [])
+        .filter((ref: any) => noteIdMap.has(ref.fromNoteId) && noteIdMap.has(ref.toNoteId))
+        .map((ref: any) => ({
+          fromNoteId: noteIdMap.get(ref.fromNoteId)!,
+          toNoteId: noteIdMap.get(ref.toNoteId)!,
+          createdAt: ref.createdAt
+        }));
+      await prisma.noteReference.createMany({ data: references, skipDuplicates: true });
     } catch (error: any) {
       yield {
         type: 'error',
