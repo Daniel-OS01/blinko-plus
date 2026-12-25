@@ -4,6 +4,7 @@ import { createAzure } from '@ai-sdk/azure';
 import { createVoyage } from 'voyage-ai-provider';
 import { createOllama } from 'ollama-ai-provider';
 import { BaseProvider } from './BaseProvider';
+import { normalizeOllamaBaseURL } from './baseURL';
 
 interface EmbeddingConfig {
   provider: string;
@@ -44,7 +45,7 @@ export class EmbeddingProvider extends BaseProvider {
 
       case 'ollama':
         return createOllama({
-          baseURL: config.baseURL?.trim() || undefined,
+          baseURL: normalizeOllamaBaseURL(config.baseURL),
           fetch: this.proxiedFetch,
           headers: config.apiKey?.trim() ? { 'Authorization': `Bearer ${config.apiKey.trim()}`} : undefined
         }).textEmbeddingModel(config.modelKey);
