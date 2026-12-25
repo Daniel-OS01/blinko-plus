@@ -173,7 +173,7 @@ export class AiService {
         model: Embeddings,
       });
 
-      await AiModelFactory.queryAndDeleteVectorById(id, { filePath });
+      await AiModelFactory.queryAndDeleteVectorById(id, { filePath, texts: chunks.map((chunk) => chunk.text) });
       await VectorStore.upsert({
         indexName: 'blinko',
         vectors: embeddings,

@@ -121,8 +121,10 @@ test('excluding or deleting a note while it is being indexed leaves nothing behi
 test('indexing an attachment again replaces only that attachment', async () => {
   writeFileSync(path.join(dir, 'a.md'), 'file a');
   writeFileSync(path.join(dir, 'b.md'), 'file b');
+  // Indexed by an older version, which stored no path.
+  await store.upsert({ indexName: 'blinko', vectors: [[1, 0], [1, 0]], metadata: ['file a', 'file c'].map((text) => ({ id: 1, text, isAttachment: true })) });
   for (const name of ['a.md', 'b.md', 'a.md']) {
     expect(await AiService.embeddingInsertAttachments({ id: 1, filePath: `/api/file/${name}` })).toEqual({ ok: true });
   }
-  expect((await texts()).filter((text) => text?.startsWith('file '))).toEqual(['file a', 'file b']);
+  expect((await texts()).filter((text) => text?.startsWith('file '))).toEqual(['file a', 'file b', 'file c']);
 });

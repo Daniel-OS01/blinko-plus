@@ -28,15 +28,23 @@ import { aiModels } from '@shared/index';
 import { MastraVoice } from '@mastra/core/voice';
 
 export class AiModelFactory {
-  /** Deletes the indexed chunks of a note: all of them, only those of its own text, or only those of one attachment. */
-  static async queryAndDeleteVectorById(targetId: number, only?: 'text' | { filePath: string }) {
+  /** Deletes the indexed chunks of a note: all of them, only those of its own text, or only those of one attachment.
+   *  Attachment chunks indexed by older versions carry no path, so those are matched by their text. */
+  static async queryAndDeleteVectorById(targetId: number, only?: 'text' | { filePath: string; texts: string[] }) {
     try {
-      const filter = only === 'text' ? " AND metadata->>'isAttachment' IS NULL" : only ? " AND metadata->>'filePath' = ?" : '';
+      let filter = '';
+      const args: (string | number)[] = [targetId];
+      if (only === 'text') {
+        filter = " AND metadata->>'isAttachment' IS NULL";
+      } else if (only) {
+        filter = " AND (metadata->>'filePath' = ? OR (metadata->>'isAttachment' AND metadata->>'filePath' IS NULL AND metadata->>'text' IN (SELECT value FROM json_each(?))))";
+        args.push(only.filePath, JSON.stringify(only.texts));
+      }
       const { VectorStore } = await AiModelFactory.GetProvider();
       //@ts-ignore
       const result = await VectorStore.turso.execute({
         sql: `DELETE FROM 'blinko' WHERE metadata->>'id' = ?${filter}`,
-        args: typeof only === 'object' ? [targetId, only.filePath] : [targetId],
+        args,
       });
       return { success: true, deleted: Number(result.rowsAffected) };
     } catch (error) {

@@ -7,6 +7,8 @@ const notes = [
   { id: 3, content: 'broken', attachments: [{ path: '/api/file/c.xlsx' }] },
   { id: 4, content: 'excluded', attachments: [] },
   { id: 5, content: 'text', attachments: [{ path: '/api/file/d.mp3' }, { path: '/api/file/down.md' }] },
+  { id: 6, content: '', attachments: [{ path: '/api/file/photo.png' }] },
+  { id: 7, content: '', attachments: [{ path: '/api/file/100%.md' }, { path: '/api/file/%D7%90.md' }] },
 ];
 const embedAttachment = mock(async ({ filePath }: any) => filePath.endsWith('down.md')
   ? { ok: false, error: 'model down' }
@@ -24,7 +26,7 @@ mock.module('../../../prisma', () => ({
       upsert: async ({ update }: any) => { progress = structuredClone(update.value); },
     },
     notes: {
-      aggregate: async () => ({ _count: notes.length, _max: { id: 5 } }),
+      aggregate: async () => ({ _count: notes.length, _max: { id: 7 } }),
       findMany: async ({ where: { AND: [filter, { id }] } }: any) =>
         notes.filter((note) => !filter.id?.notIn.includes(note.id) && note.id > id.gt && note.id <= id.lte),
     },
@@ -53,14 +55,15 @@ test('unsupported attachments are skipped once and never block the rebuild', asy
   // One call per attachment: a skip is not retried
   expect(embedAttachment.mock.calls.map(([args]) => args.filePath)).toEqual([
     '/api/file/only.xlsx', '/api/file/b.mp3', '/api/file/b.md', '/api/file/c.xlsx',
-    '/api/file/d.mp3', '/api/file/down.md', '/api/file/down.md', '/api/file/down.md',
+    '/api/file/d.mp3', '/api/file/down.md', '/api/file/down.md', '/api/file/down.md', '/api/file/100%.md', '/api/file/%D7%90.md',
   ]);
   expect(progress.results.filter((r: any) => r.type === 'skip').map((r: any) => r.content)).toEqual([
-    '/api/file/only.xlsx', '/api/file/b.mp3', '/api/file/c.xlsx', 'excluded', '/api/file/d.mp3',
+    '/api/file/only.xlsx', '/api/file/b.mp3', '/api/file/c.xlsx', 'excluded', '/api/file/d.mp3', '/api/file/photo.png',
   ]);
+  expect(progress.results.slice(-2).map((r: any) => r.content)).toEqual(['/api/file/100%.md', '/api/file/א.md']);
   expect(embedNote.mock.calls.filter(([args]) => args.id === 4)).toHaveLength(1);
   // Notes whose text or attachment failed stay open for a retry, the others are done
-  expect(progress.processedNoteIds).toEqual([1, 2, 4]);
+  expect(progress.processedNoteIds).toEqual([1, 2, 4, 6, 7]);
   expect(progress.failedNoteIds).toEqual([3, 5]);
 
   embedAttachment.mockClear();

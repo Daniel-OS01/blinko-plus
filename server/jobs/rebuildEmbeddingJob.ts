@@ -34,6 +34,15 @@ export interface RebuildProgress {
   isIncremental: boolean;
 }
 
+/** Stored paths are usually URL encoded. A name with a bare % is shown as it is. */
+function readablePath(filePath: string) {
+  try {
+    return decodeURIComponent(filePath);
+  } catch {
+    return filePath;
+  }
+}
+
 export class RebuildEmbeddingJob extends BaseScheduleJob {
   protected static taskName = REBUILD_EMBEDDING_TASK_NAME;
   protected static cronSchedule = '0 0 * * *';
@@ -253,19 +262,20 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
 
                 if (isImage(attachment?.path)) {
                   results.push({ type: 'skip', content: attachment?.path, error: 'image is not supported', timestamp: new Date().toISOString() });
+                  hasSkipped = true;
                   continue;
                 }
 
                 const attachmentResult = await this.processAttachmentWithRetry(note, attachment, 3);
                 if (attachmentResult.success) {
-                  results.push({ type: 'success', content: decodeURIComponent(attachment?.path), timestamp: new Date().toISOString() });
+                  results.push({ type: 'success', content: readablePath(attachment.path), timestamp: new Date().toISOString() });
                   noteProcessed = true;
                 } else if (attachmentResult.skipped) {
                   results.push({ type: 'skip', content: attachment?.path, error: attachmentResult.error, timestamp: new Date().toISOString() });
                   hasSkipped = true;
                 } else {
                   hasFailure = true;
-                  results.push({ type: 'error', content: decodeURIComponent(attachment?.path), error: attachmentResult.error, timestamp: new Date().toISOString() });
+                  results.push({ type: 'error', content: readablePath(attachment.path), error: attachmentResult.error, timestamp: new Date().toISOString() });
                 }
               }
             }
