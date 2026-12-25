@@ -123,14 +123,18 @@ test('a low permission token creates notes but cannot touch existing ones', asyn
   expect(created).toHaveLength(1);
   // Server side follow-up work on the new note is not limited by the token.
   expect(postProcess.mock.calls[0]![0].ctx.permissions).toBeUndefined();
+  // Except that an AI agent with tools must not follow text this token wrote.
+  expect(postProcess.mock.calls[0]![0].allowTools).toBe(false);
 
   expect(await call('notes.upsert', low, { id: 5, isRecycle: true })).toBe(403);
-  boundFiles = [{ id: 1, path: '/api/file/a.txt', name: 'a.txt', size: 1, type: '', accountId: 1, noteId: 5 }];
-  const withFile = { content: 'x', attachments: [{ name: 'a.txt', path: '/api/file/a.txt', size: 1, type: '' }] };
-  expect(await call('notes.upsert', low, withFile)).toBe(403);
+  // It cannot upload, so a file it names is one it could only expose by sharing the note.
+  const withFile = { content: 'x', isShare: true, attachments: [{ name: 'a.txt', path: '/api/file/a.txt', size: 1, type: '' }] };
+  for (const noteId of [5, null]) {
+    boundFiles = [{ id: 1, path: '/api/file/a.txt', name: 'a.txt', size: 1, type: '', accountId: 1, noteId }];
+    expect(await call('notes.upsert', low, withFile)).toBe(403);
+  }
   expect(created).toHaveLength(1);
-  boundFiles[0].noteId = null;
-  expect(await call('notes.upsert', low, withFile)).toBe(200);
+  expect(await call('notes.upsert', full, withFile)).toBe(200);
 });
 
 test('AI chat works for a low permission token without note search or tools', async () => {

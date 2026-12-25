@@ -933,9 +933,9 @@ export const noteRouter = router({
         id,
         markdownImages,
       );
-      // Nor may it move a file out of a note that already has it.
-      if (restricted && preparedAttachments.some(file => file.noteId !== null)) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: 'This token cannot use files of other notes' });
+      // It cannot upload, so any file it names is one it should not be able to share.
+      if (restricted && preparedAttachments.length > 0) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'This token cannot attach existing files' });
       }
       attachments = preparedAttachments.map(file => ({
         path: file.path, name: file.name, size: Number(file.size), type: file.type,
@@ -1217,7 +1217,7 @@ export const noteRouter = router({
           if (config?.isUseAiPostProcessing) {
             try {
               // Run post-processing asynchronously to not block the response
-              AiService.postProcessNote({ noteId: note.id, ctx: { ...ctx, permissions: undefined } }).catch((err) => {
+              AiService.postProcessNote({ noteId: note.id, ctx: { ...ctx, permissions: undefined }, allowTools: !restricted }).catch((err) => {
                 console.error('Error in post-processing note:', err);
               });
             } catch (error) {
