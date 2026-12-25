@@ -26,6 +26,7 @@ export const BlinkoMultiSelectPop = observer(() => {
             success: <b>{t('your-changes-have-been-saved')}</b>,
             error: <b>{t('operation-failed')}</b>,
           });
+        blinko.updateTicker++;
         blinko.onMultiSelectRest();
       }
     },
@@ -43,6 +44,7 @@ export const BlinkoMultiSelectPop = observer(() => {
                 success: <b>{t('your-changes-have-been-saved')}</b>,
                 error: <b>{t('operation-failed')}</b>,
               });
+            blinko.updateTicker++;
             blinko.onMultiSelectRest();
           }
         });
@@ -65,6 +67,7 @@ export const BlinkoMultiSelectPop = observer(() => {
                 error: <b>{t('operation-failed')}</b>,
               });
             blinko.curMultiSelectIds.map(i => api.ai.embeddingDelete.mutate({ id: i }));
+            blinko.updateTicker++;
             blinko.onMultiSelectRest();
             RootStore.Get(DialogStandaloneStore).close();
           }

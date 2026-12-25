@@ -15,3 +15,10 @@ export function createTagPathRemover(path: string) {
 
   return (content: string) => content.replace(pattern, () => (parentPath ? `#${parentPath}` : ''));
 }
+
+// A closing code fence or a table row stops being one when text follows on its line.
+export function appendTag(content: string, tag: string) {
+  const lastLine = content.trimEnd().split('\n').pop()!.trim();
+  const needsOwnLine = /^(`{3,}|~{3,}|\|)/.test(lastLine) || lastLine.endsWith('|');
+  return needsOwnLine ? `${content.trimEnd()}\n\n#${tag}` : `${content} #${tag}`;
+}

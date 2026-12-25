@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createTagPathRemover, createTagPathRenamer } from '../../../lib/tagRename';
+import { appendTag, createTagPathRemover, createTagPathRenamer } from '../../../lib/tagRename';
 
 describe('createTagPathRenamer', () => {
   test('renames a root tag and its descendants without changing similar tags', () => {
@@ -59,4 +59,10 @@ describe('createTagPathRemover', () => {
     expect(createTagPathRemover('work')('```\n#work\n```')).toBe('```\n\n```');
     expect(createTagPathRenamer('work', 'x')('```\n#work\n```')).toBe('```\n#x\n```');
   });
+});
+
+test('adding a tag keeps closing code fences and table rows intact', () => {
+  expect(appendTag('פתק קצר', 'עבודה')).toBe('פתק קצר #עבודה');
+  expect(appendTag('```js\nx()\n```', 'עבודה')).toBe('```js\nx()\n```\n\n#עבודה');
+  expect(appendTag('| א | ב |\n| - | - |\n| 1 | 2 |\n', 'עבודה')).toBe('| א | ב |\n| - | - |\n| 1 | 2 |\n\n#עבודה');
 });

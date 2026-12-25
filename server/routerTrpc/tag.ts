@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@server/prisma';
 import { userCaller } from './_app';
 import { tagSchema } from '@shared/lib/prismaZodType';
-import { createTagPathRemover, createTagPathRenamer } from '../lib/tagRename';
+import { appendTag, createTagPathRemover, createTagPathRenamer } from '../lib/tagRename';
 
 const getTagPath = async (tag: { name: string; parent: number }, accountId: number): Promise<string> => {
   if (tag.parent === 0) return tag.name;
@@ -59,7 +59,7 @@ export const tagRouter = router({
       const { ids, tag } = input
       const notes = await prisma.notes.findMany({ where: { id: { in: ids }, accountId: Number(ctx.id) } })
       for (const note of notes) {
-        const newContent = `${note.content} #${tag}`
+        const newContent = appendTag(note.content, tag)
         await userCaller(ctx).notes.upsert({ content: newContent, id: note.id, type: note.type })
       }
       return true
