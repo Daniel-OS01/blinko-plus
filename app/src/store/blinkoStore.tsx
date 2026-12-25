@@ -12,7 +12,7 @@ import i18n from '@/lib/i18n';
 import { api } from '@/lib/trpc';
 import { Attachment, NoteType, type Note } from '@shared/lib/types';
 import { ARCHIVE_BLINKO_TASK_NAME, DBBAK_TASK_NAME } from '@shared/lib/sharedConstant';
-import { makeAutoObservable } from 'mobx';
+import { makeAutoObservable, reaction } from 'mobx';
 import { UserStore } from './user';
 import { BaseStore } from './baseStore';
 import { StorageState } from './standard/StorageState';
@@ -197,9 +197,11 @@ export class BlinkoStore implements Store {
           this.createContentStorage.save({ content: '' });
           this.createAttachmentsStorage.clear();
         } else {
-          this.createContentStorage.clear();
           // Keep the mounted composer intact. A reload should open a fresh note.
-          try { localStorage.removeItem(this.createAttachmentsStorage.key); } catch { /* in-memory composer remains */ }
+          try {
+            localStorage.removeItem(this.createContentStorage.key);
+            localStorage.removeItem(this.createAttachmentsStorage.key);
+          } catch { /* in-memory composer remains */ }
         }
       } else {
         this.editContentStorage.removeByFind(d => d.id === id && d.content === data.content);
@@ -625,8 +627,21 @@ export class BlinkoStore implements Store {
   }
 
   private clear() {
+    this.noteContent = ''
     this.createContentStorage.clear()
+    this.createAttachmentsStorage.clear()
     this.editContentStorage.clear()
+    this.editAttachmentsStorage.clear()
+  }
+
+  // Composer drafts are shared browser state, so they never outlive the account that typed them.
+  private switchAccount(account: string) {
+    this.clear()
+    const draft = account ? this.autosaves.draft() : undefined
+    if (!draft) return
+    this.noteContent = draft.content
+    this.createContentStorage.save({ content: draft.content })
+    this.createAttachmentsStorage.save(draft.attachments)
   }
 
   use() {
@@ -737,6 +752,7 @@ export class BlinkoStore implements Store {
     eventBus.on('user:signout', () => {
       this.clear()
     })
+    reaction(() => this.autosaves.owner(), account => this.switchAccount(account))
   }
 
   removeCreateAttachments(file: { name: string, }) {

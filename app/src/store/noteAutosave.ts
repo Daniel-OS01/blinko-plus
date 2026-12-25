@@ -22,8 +22,18 @@ export class NoteAutosaves {
   private writers = new Map<string, NoteWriter>();
   constructor(private host: Host) {}
 
+  owner() { return String(this.host.account() || ''); }
+
+  // The unsent new note of the signed in account, if it has one.
+  draft(): Snapshot | undefined {
+    try {
+      const item: Pending | null = JSON.parse(localStorage.getItem('blinko:pending:' + this.owner() + ':new') || 'null');
+      return typeof item?.data?.content === 'string' ? item.data : undefined;
+    } catch { return undefined; }
+  }
+
   open(id?: number, base?: string) {
-    const account = String(this.host.account() || '');
+    const account = this.owner();
     if (!account) throw new Error('Sign in before saving');
     const key = 'blinko:pending:' + account + ':' + (id ?? 'new');
     let writer = this.writers.get(key);

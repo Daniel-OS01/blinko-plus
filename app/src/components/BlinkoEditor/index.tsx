@@ -28,6 +28,10 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
   // Keep this editor bound to its original target if another dialog changes selection.
   const editNote = useRef(isCreateMode ? null : blinko.curSelectedNote).current
   const base = useRef(editNote?.content ?? '').current
+  // Unmounting after sign out flushes the text once more. It must not reach the next account.
+  const owner = useRef(blinko.autosaves.owner()).current
+  const isOwner = () => blinko.autosaves.owner() === owner
+  const draft = useRef(isCreateMode ? blinko.autosaves.draft() : undefined).current
   const writer = useRef<ReturnType<typeof blinko.autosaves.open> | null>(null)
   const getWriter = () => {
     if (!isCreateMode && !editNote?.id) throw new Error(t('note-not-found'))
@@ -38,7 +42,7 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
     if (!current) return
     current.finish()
     writer.current = null
-    if (isCreateMode && current.saved) {
+    if (isCreateMode && current.saved && isOwner()) {
       blinko.noteContent = ''
       blinko.createContentStorage.save({ content: '' })
       blinko.createAttachmentsStorage.clear()
@@ -72,6 +76,7 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
       }
     },
     set noteContent(v: string) {
+      if (!isOwner()) return
       if (isCreateMode) {
         try {
           blinko.noteContent = v
@@ -119,6 +124,8 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
       if (local && local.content != '') {
         blinko.noteContent = local.content
       }
+      // Continue the recovered draft, so further typing updates the same note.
+      if (draft) getWriter().attach()
     } else {
       document.documentElement.style.setProperty('--min-editor-height', `unset`)
       try {
@@ -148,7 +155,7 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
       }}
       mode={mode}
       originFiles={store.files}
-      originReference={!isCreateMode ? editNote?.references?.map(i => i.toNoteId) : []}
+      originReference={!isCreateMode ? editNote?.references?.map(i => i.toNoteId) : draft?.references}
       content={store.noteContent}
       onChange={v => {
         store.noteContent = v

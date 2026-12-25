@@ -53,6 +53,7 @@ export class StorageState<T> {
   }
 
   clear() {
+    this.value = this.default;
     try {
       if (typeof window == 'undefined') return
       window?.localStorage.removeItem(this.key);
