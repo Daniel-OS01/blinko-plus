@@ -13,7 +13,8 @@ export const upsertBlinkoTool = createTool({
     token: z.string().optional().describe("internal use, do not pass!")
   }),
   execute: async ({ context, runtimeContext }) => {
-    const accountId = runtimeContext?.get('accountId') || (await verifyToken(context.token))?.sub;
+    const user = context.token ? await verifyToken(context.token, { allowRestricted: true }) : null;
+    const accountId = runtimeContext?.get('accountId') || user?.sub;
     
     console.log(`create note:${context.content}, type:${context.type}, accountId:${accountId}`);
     
@@ -44,7 +45,8 @@ export const upsertBlinkoTool = createTool({
         iat: 0,
         name: 'admin',
         sub: String(accountId),
-        role: 'superadmin'
+        role: 'superadmin',
+        permissions: user?.permissions
       })
       const note = await caller.notes.upsert({
         content: context.content,

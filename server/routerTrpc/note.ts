@@ -1,3 +1,5 @@
+import { isRestrictedToken } from '../lib/tokenScope';
+import { TRPCError } from '@trpc/server';
 import { withAttachmentShareLinks } from '../lib/attachmentShare';
 import { prepareAttachmentBindings, bindPreparedAttachments } from '../lib/attachmentBinding';
 
@@ -875,6 +877,12 @@ export const noteRouter = router({
     .mutation(async function ({ input, ctx }) {
       let { id, isArchived, isRecycle, type, attachments, content, isTop, isShare, references } = input;
 
+      // A restricted token creates notes. Updating one would also return, share or recycle it.
+      const restricted = isRestrictedToken(ctx);
+      if (restricted && id) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'This token can only create new notes' });
+      }
+
       // Check for internal sharing permission if updating an existing note
       if (id) {
         const notePermission = await prisma.notes.findFirst({
@@ -925,6 +933,10 @@ export const noteRouter = router({
         id,
         markdownImages,
       );
+      // Nor may it move a file out of a note that already has it.
+      if (restricted && preparedAttachments.some(file => file.noteId !== null)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'This token cannot use files of other notes' });
+      }
       attachments = preparedAttachments.map(file => ({
         path: file.path, name: file.name, size: Number(file.size), type: file.type,
       }));
@@ -1205,7 +1217,7 @@ export const noteRouter = router({
           if (config?.isUseAiPostProcessing) {
             try {
               // Run post-processing asynchronously to not block the response
-              AiService.postProcessNote({ noteId: note.id, ctx }).catch((err) => {
+              AiService.postProcessNote({ noteId: note.id, ctx: { ...ctx, permissions: undefined } }).catch((err) => {
                 console.error('Error in post-processing note:', err);
               });
             } catch (error) {
