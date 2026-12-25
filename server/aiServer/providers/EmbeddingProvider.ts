@@ -4,6 +4,7 @@ import { createAzure } from '@ai-sdk/azure';
 import { createVoyage } from 'voyage-ai-provider';
 import { createOllama } from 'ollama-ai-provider';
 import { BaseProvider } from './BaseProvider';
+import { normalizeOllamaBaseURL } from './baseURL';
 
 interface EmbeddingConfig {
   provider: string;
@@ -44,7 +45,7 @@ export class EmbeddingProvider extends BaseProvider {
 
       case 'ollama':
         return createOllama({
-          baseURL: config.baseURL?.trim() || undefined,
+          baseURL: normalizeOllamaBaseURL(config.baseURL),
           fetch: this.proxiedFetch,
           headers: config.apiKey?.trim() ? { 'Authorization': `Bearer ${config.apiKey.trim()}`} : undefined
         }).textEmbeddingModel(config.modelKey);
@@ -57,6 +58,11 @@ export class EmbeddingProvider extends BaseProvider {
         }).textEmbeddingModel(config.modelKey);
 
       case 'custom':
+        // A blank URL would send note text to the OpenAI default host
+        if (!config.baseURL?.trim()) {
+          throw new Error('Custom AI provider has no base URL, set it in the AI provider settings');
+        }
+      // falls through
       default:
         // Default to OpenAI-compatible API
         return createOpenAI({

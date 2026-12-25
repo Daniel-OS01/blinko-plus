@@ -226,6 +226,8 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
 
           try {
             let noteProcessed = false;
+            let hasFailure = false;
+            let hasUnsupported = false;
 
             if (note?.content && note.content.trim() !== '') {
               const result = await this.processNoteWithRetry(note, 3);
@@ -234,6 +236,7 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
                 noteProcessed = true;
               } else {
                 results.push({ type: 'error', content: note?.content.slice(0, 30) ?? '', error: result.error, timestamp: new Date().toISOString() });
+                hasFailure = true;
                 failedIds.add(note.id);
               }
             }
@@ -255,10 +258,19 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
                 if (attachmentResult.success) {
                   results.push({ type: 'success', content: decodeURIComponent(attachment?.path), timestamp: new Date().toISOString() });
                   noteProcessed = true;
+                } else if (attachmentResult.skipped) {
+                  results.push({ type: 'skip', content: attachment?.path, error: attachmentResult.error, timestamp: new Date().toISOString() });
+                  hasUnsupported = true;
                 } else {
+                  hasFailure = true;
                   results.push({ type: 'error', content: decodeURIComponent(attachment?.path), error: attachmentResult.error, timestamp: new Date().toISOString() });
                 }
               }
+            }
+
+            // Nothing left to retry when the only unindexed attachments are unsupported
+            if (hasUnsupported && !hasFailure) {
+              noteProcessed = true;
             }
 
             if (noteProcessed) {
@@ -375,16 +387,17 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
     return { success: false, error: 'Max retries exceeded' };
   }
 
-  private static async processAttachmentWithRetry(note: any, attachment: any, maxRetries: number): Promise<{ success: boolean; error?: string }> {
+  private static async processAttachmentWithRetry(note: any, attachment: any, maxRetries: number): Promise<{ success: boolean; skipped?: boolean; error?: string }> {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const { ok, error } = await AiService.embeddingInsertAttachments({
+        const { ok, skipped, error } = await AiService.embeddingInsertAttachments({
           id: note.id,
           updatedAt: note.updatedAt,
           filePath: attachment?.path
         });
 
         if (ok) return { success: true };
+        if (skipped) return { success: false, skipped: true, error: error?.toString() };
         if (attempt === maxRetries) return { success: false, error: error?.toString() || 'Unknown error' };
         console.warn(`Attempt ${attempt} failed for attachment ${attachment.path}, retrying...`);
         await new Promise(resolve => setTimeout(resolve, 1000 * attempt));

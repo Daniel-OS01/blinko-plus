@@ -8,6 +8,7 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { createXai } from '@ai-sdk/xai';
 import { createAzure } from '@ai-sdk/azure';
 import { BaseProvider } from './BaseProvider';
+import { normalizeAnthropicBaseURL, normalizeOllamaBaseURL } from './baseURL';
 
 interface LLMConfig {
   provider: string;
@@ -31,7 +32,7 @@ export class LLMProvider extends BaseProvider {
       case 'anthropic':
         return createAnthropic({
           apiKey: config.apiKey,
-          baseURL: config.baseURL || undefined,
+          baseURL: normalizeAnthropicBaseURL(config.baseURL),
           fetch: this.proxiedFetch
         }).languageModel(config.modelKey);
 
@@ -44,7 +45,7 @@ export class LLMProvider extends BaseProvider {
 
       case 'ollama':
         return createOllama({
-          baseURL: config.baseURL?.trim().replace(/\/api$/, '') + '/api' || undefined,
+          baseURL: normalizeOllamaBaseURL(config.baseURL),
           fetch: this.proxiedFetch
         }).languageModel(config.modelKey);
 
@@ -91,6 +92,11 @@ export class LLMProvider extends BaseProvider {
         }).languageModel(config.modelKey);
 
       case 'custom':
+        // A blank URL would send note text to the OpenAI default host
+        if (!config.baseURL?.trim()) {
+          throw new Error('Custom AI provider has no base URL, set it in the AI provider settings');
+        }
+      // falls through
       default:
         return createOpenAI({
           apiKey: config.apiKey,

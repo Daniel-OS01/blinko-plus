@@ -1,0 +1,57 @@
+import { test, expect, mock } from 'bun:test';
+
+let progress: any;
+const notes = [
+  { id: 1, content: '', attachments: [{ path: '/api/file/only.xlsx' }] },
+  { id: 2, content: 'text', attachments: [{ path: '/api/file/b.mp3' }, { path: '/api/file/b.md' }] },
+  { id: 3, content: 'broken', attachments: [{ path: '/api/file/c.xlsx' }] },
+];
+const embedAttachment = mock(async ({ filePath }: any) => filePath.endsWith('.md')
+  ? { ok: true }
+  : { ok: false, skipped: true, error: 'unsupported file type' });
+
+mock.module('../../../prisma', () => ({
+  prisma: {
+    cache: {
+      findUnique: async () => ({ value: structuredClone(progress) }),
+      upsert: async ({ update }: any) => { progress = structuredClone(update.value); },
+    },
+    notes: { findMany: async ({ where }: any) => notes.filter((note) => !where.id?.notIn.includes(note.id)) },
+  },
+}));
+mock.module('../../../jobs/baseScheduleJob', () => ({ BaseScheduleJob: class {} }));
+mock.module('../../../routerTrpc/notification', () => ({ CreateNotification: async () => {} }));
+mock.module('@shared/lib/prismaZodType', () => ({ NotificationType: {} }));
+mock.module('@server/aiServer/aiModelFactory', () => ({
+  AiModelFactory: { GetProvider: async () => ({ VectorStore: {} }), rebuildVectorIndex: async () => {} },
+}));
+mock.module('@server/aiServer', () => ({
+  AiService: {
+    embeddingUpsert: async ({ id }: any) => id === 3 ? { ok: false, error: 'model down' } : { ok: true },
+    embeddingInsertAttachments: embedAttachment,
+  },
+}));
+
+const { RebuildEmbeddingJob } = await import('../../../jobs/rebuildEmbeddingJob');
+
+test('unsupported attachments are skipped once and never block the rebuild', async () => {
+  const run = () => (RebuildEmbeddingJob as any).RunTask();
+  progress = { isRunning: true, isIncremental: false };
+  await run();
+
+  // One call per attachment: a skip is not retried
+  expect(embedAttachment.mock.calls.map(([args]) => args.filePath)).toEqual([
+    '/api/file/only.xlsx', '/api/file/b.mp3', '/api/file/b.md', '/api/file/c.xlsx',
+  ]);
+  expect(progress.results.filter((r: any) => r.type === 'skip').map((r: any) => r.content)).toEqual([
+    '/api/file/only.xlsx', '/api/file/b.mp3', '/api/file/c.xlsx',
+  ]);
+  // The note whose own text failed stays open for a retry, the others are done
+  expect(progress.processedNoteIds).toEqual([1, 2]);
+  expect(progress.failedNoteIds).toEqual([3]);
+
+  embedAttachment.mockClear();
+  progress = { ...progress, isRunning: true, isIncremental: true };
+  await run();
+  expect(embedAttachment.mock.calls.map(([args]) => args.filePath)).toEqual(['/api/file/c.xlsx']);
+}, 30000);
