@@ -273,7 +273,9 @@ export class EditorStore {
       }
     }))
     this.files.push(..._acceptedFiles)
+    const owner = this.blinko.autosaves.owner()
     await Promise.all(_acceptedFiles.map(i => i.uploadPromise.call()))
+    if (this.blinko.autosaves.owner() !== owner) return
     if (this.mode == 'create') {
       _acceptedFiles.map(i => ({
         name: i.name,

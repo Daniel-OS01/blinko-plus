@@ -12,7 +12,7 @@ import i18n from '@/lib/i18n';
 import { api } from '@/lib/trpc';
 import { Attachment, NoteType, type Note } from '@shared/lib/types';
 import { ARCHIVE_BLINKO_TASK_NAME, DBBAK_TASK_NAME } from '@shared/lib/sharedConstant';
-import { makeAutoObservable } from 'mobx';
+import { makeAutoObservable, reaction } from 'mobx';
 import { UserStore } from './user';
 import { BaseStore } from './baseStore';
 import { StorageState } from './standard/StorageState';
@@ -61,6 +61,8 @@ interface OfflineNote extends Omit<Note, 'id' | 'references' | 'attachments'> {
   id: number;
   isOffline: boolean;
   pendingSync: boolean;
+  /** Account that wrote the note. The stored queue is shared by every account on this browser. */
+  owner?: string;
   references: { toNoteId: number }[];
 }
 
@@ -126,7 +128,9 @@ export class BlinkoStore implements Store {
   offlineNoteStorage = new StorageListState<OfflineNote>({ key: 'offlineNotes' });
 
   get offlineNotes(): OfflineNote[] {
-    return this.offlineNoteStorage.list;
+    const { id, token } = RootStore.Get(UserStore);
+    if (token === null) return [];
+    return this.offlineNoteStorage.list.filter(note => String(note.owner) === String(id));
   }
 
   get isOnline(): boolean {
@@ -137,11 +141,16 @@ export class BlinkoStore implements Store {
     this.offlineNoteStorage.push(note);
   }
 
-  private removeOfflineNote(id: number) {
-    const index = this.offlineNoteStorage.list?.findIndex(note => note.id === id);
-    if (index !== -1) {
-      this.offlineNoteStorage.remove(index);
-    }
+  private removeOfflineNote(id: number, owner?: string) {
+    this.offlineNoteStorage.removeByFind(note => note.id === id && note.owner === owner);
+  }
+
+  // Notes queued before owners were recorded go to the account that is signed in.
+  private claimOfflineNotes() {
+    const owner = this.autosaves.owner();
+    const { list } = this.offlineNoteStorage;
+    if (!owner || !list.some(note => !note.owner)) return;
+    this.offlineNoteStorage.save(list.map(note => note.owner ? note : { ...note, owner }));
   }
 
   private async getFilteredNotes(params: {
@@ -182,9 +191,18 @@ export class BlinkoStore implements Store {
   }
 
   autosaves = new NoteAutosaves({
-    account: () => RootStore.Get(UserStore).id,
+    // The id is already set while a two factor code is pending. Only a token proves the account.
+    account: (): string => {
+      const user = RootStore.Get(UserStore);
+      return user.token ? user.id : '';
+    },
     write: data => api.notes.upsert.mutate(data, { context: { skipBatch: true } }),
     read: async id => (await api.notes.detail.mutate({ id }))?.content ?? undefined,
+    links: async (id): Promise<number[]> => {
+      const note: { references?: { toNoteId: number }[] } | null = await api.notes.detail.mutate({ id }, { context: { skipBatch: true } });
+      if (!note?.references) throw Error('Links not loaded');
+      return note.references.map(ref => ref.toNoteId);
+    },
     findCreation: async token => {
       // A browser may have closed after the server committed but before the response arrived.
       const recent = await api.notes.list.mutate({ page: 1, size: 100, type: -1, isArchived: null });
@@ -197,9 +215,11 @@ export class BlinkoStore implements Store {
           this.createContentStorage.save({ content: '' });
           this.createAttachmentsStorage.clear();
         } else {
-          this.createContentStorage.clear();
           // Keep the mounted composer intact. A reload should open a fresh note.
-          try { localStorage.removeItem(this.createAttachmentsStorage.key); } catch { /* in-memory composer remains */ }
+          try {
+            localStorage.removeItem(this.createContentStorage.key);
+            localStorage.removeItem(this.createAttachmentsStorage.key);
+          } catch { /* in-memory composer remains */ }
         }
       } else {
         this.editContentStorage.removeByFind(d => d.id === id && d.content === data.content);
@@ -231,7 +251,7 @@ export class BlinkoStore implements Store {
         isTop,
         isShare,
         showToast = true,
-        references = [],
+        references,
         createdAt: inputCreatedAt,
         updatedAt: inputUpdatedAt,
         metadata
@@ -248,11 +268,12 @@ export class BlinkoStore implements Store {
           attachments: attachments || [],
           isTop: !!isTop,
           isShare: !!isShare,
-          references: references.map(refId => ({ toNoteId: refId })),
+          references: (references ?? []).map(refId => ({ toNoteId: refId })),
           createdAt: now,
           updatedAt: now,
           isOffline: true,
           pendingSync: true,
+          owner: this.autosaves.owner(),
           tags: [],
           metadata: metadata || {}
         };
@@ -275,7 +296,7 @@ export class BlinkoStore implements Store {
         createdAt: inputCreatedAt ? new Date(inputCreatedAt) : undefined,
         updatedAt: inputUpdatedAt ? new Date(inputUpdatedAt) : undefined,
         metadata
-      });
+      }, { context: { skipBatch: true } });
       showToast && RootStore.Get(ToastPlugin).success(id ? i18n.t("update-successfully") : i18n.t("create-successfully"))
       refresh && this.updateTicker++
       return res
@@ -321,12 +342,13 @@ export class BlinkoStore implements Store {
   private async flushOfflineNotes() {
     let synced = false;
 
+    const account = this.autosaves.owner();
     const offlineNotes = [...this.offlineNotes];
     for (const note of offlineNotes) {
-      if (!this.isOnline) break;
+      if (!this.isOnline || this.autosaves.owner() !== account) break;
       if (note.pendingSync) {
         try {
-          const { id, isOffline, pendingSync, references, ...noteData } = note;
+          const { id, isOffline, pendingSync, owner, references, ...noteData } = note;
           const onlineNote: UpsertNoteParams = {
             ...noteData,
             references: references.map(ref => ref.toNoteId),
@@ -336,7 +358,7 @@ export class BlinkoStore implements Store {
           const result = await this.upsertNote.call(onlineNote);
           // A skipped or failed upsert returns undefined. Keep that draft for retry.
           if (result) {
-            this.removeOfflineNote(id);
+            this.removeOfflineNote(id, owner);
             synced = true;
           }
         } catch (error) {
@@ -624,15 +646,60 @@ export class BlinkoStore implements Store {
     this.dailyReviewNoteList.call()
   }
 
-  private clear() {
+  // Read what is stored, not what is on screen: a saved draft can still be on screen.
+  private keepStoredDrafts(account: string) {
+    const read = (key: string) => {
+      try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+    }
+    const list = (key: string) => {
+      const value = read(key)
+      return Array.isArray(value) ? value : []
+    }
+    const content = String(read(this.createContentStorage.key)?.content ?? '')
+    const attachments = list(this.createAttachmentsStorage.key)
+    const drafts: Parameters<NoteAutosaves['keep']>[1] = list(this.editContentStorage.key)
+      .filter(draft => Number(draft?.id) && typeof draft.content === 'string')
+      .map(({ id, content }) => ({
+        id: Number(id),
+        data: {
+          content,
+          attachments: list(this.editAttachmentsStorage.key)
+            .filter(file => Number(file.id) === Number(id)).map(({ id: _, ...file }) => file)
+        }
+      }))
+    if (content.trim() || attachments.length) drafts.push({ data: { content, type: NoteType.BLINKO, attachments } })
+    this.autosaves.keep(account, drafts)
+  }
+
+  private clear(account = this.autosaves.owner()) {
+    this.keepStoredDrafts(account)
+    this.noteContent = ''
     this.createContentStorage.clear()
+    this.createAttachmentsStorage.clear()
     this.editContentStorage.clear()
+    this.editAttachmentsStorage.clear()
+  }
+
+  // Composer drafts are shared browser state, so they never outlive the account that typed them.
+  private switchAccount(account: string, previous: string) {
+    this.clear(previous)
+    this.claimOfflineNotes()
+    this.autosaves.claim()
+    if (account) {
+      const edits = this.autosaves.edits()
+      if (edits.length) this.editContentStorage.save(edits)
+    }
+    const draft = account ? this.autosaves.draft() : undefined
+    if (!draft) return
+    this.noteContent = draft.content
+    this.createContentStorage.save({ content: draft.content })
+    this.createAttachmentsStorage.save(draft.attachments)
   }
 
   use() {
     useEffect(() => {
-      if (RootStore.Get(UserStore).id) {
-        console.log('firstLoad', RootStore.Get(UserStore).id)
+      if (this.autosaves.owner()) {
+        console.log('firstLoad', this.autosaves.owner())
         this.firstLoad()
         const resume = () => this.autosaves.resume()
         resume()
@@ -643,7 +710,7 @@ export class BlinkoStore implements Store {
           window.removeEventListener('pageshow', resume)
         }
       }
-    }, [RootStore.Get(UserStore).id])
+    }, [this.autosaves.owner()])
 
     useEffect(() => {
       if (this.updateTicker == 0) return
@@ -737,6 +804,11 @@ export class BlinkoStore implements Store {
     eventBus.on('user:signout', () => {
       this.clear()
     })
+    reaction(() => this.autosaves.owner(), (account, previous) => this.switchAccount(account, previous))
+    // The reaction does not fire for an account that is already signed in at startup.
+    this.claimOfflineNotes()
+    const account = this.autosaves.owner()
+    if (account && this.autosaves.hasUnowned) this.switchAccount(account, account)
   }
 
   removeCreateAttachments(file: { name: string, }) {

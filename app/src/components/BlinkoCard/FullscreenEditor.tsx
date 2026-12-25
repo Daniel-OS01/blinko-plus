@@ -258,7 +258,7 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
                   const writer = blinko.autosaves.open(note.id, note.content ?? '');
                   writer.stage({
                     content: newContent, type: note.type,
-                    references: note.references?.map(ref => ref.toNoteId) ?? [],
+                    references: note.references?.map(ref => ref.toNoteId),
                     attachments: [],
                   });
                   blinkoItem.content = newContent;
