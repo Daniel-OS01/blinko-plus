@@ -266,6 +266,11 @@ try {
     testApp.layoutDirection(value, testApp.i18n.dir('en')))), ['rtl', 'ltr', 'ltr']);
   await note.locator('p').first().evaluate(el => { el.textContent = 'שלום'; });
   assert.deepEqual(await directions(), ['rtl', 'ltr', 'rtl', 'ltr']);
+  // The closed registration error never shows its raw text. Languages without the string fall back to English.
+  for (const [lang, expected] of [['he', he], ['en', en], ['de', en]]) {
+    await page.evaluate(lang => testApp.i18n.changeLanguage(lang), lang);
+    assert.equal(await page.evaluate(() => testApp.serverMessage('not allow register')), expected['registration-disabled'], lang);
+  }
   console.log('Hebrew catalog, locale switching and Vditor direction checks passed');
 } finally {
   await browser.close();

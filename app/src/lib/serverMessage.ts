@@ -60,7 +60,8 @@ const errorKeys = new Map<string, string>([
 ]);
 
 export function serverMessage(message: string): string {
-  if (i18n.resolvedLanguage !== 'he') return message;
+  // The closed registration error is shown as readable text in every language, English by default.
+  if (i18n.resolvedLanguage !== 'he' && message !== 'not allow register') return message;
   // File operations and connection tests append a diagnostic after the first colon.
   const separator = message.indexOf(': ');
   const label = separator < 0 ? message : message.slice(0, separator);

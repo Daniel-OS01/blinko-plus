@@ -10,6 +10,7 @@ import { getAllPathTags } from '@server/lib/helper';
 import { ModelCapabilities } from '@server/aiServer/types';
 import { aiProviders, aiModels } from '@shared/lib/prismaZodType';
 import { fetchWithProxy } from '@server/lib/proxy';
+import { visibleNoteWhere } from '../lib/noteAccess';
 import { visibleProvider, visibleModel } from '../lib/providerVisibility';
 import { inferModelCapabilities } from '@shared/lib/modelTemplates';
 
@@ -201,7 +202,15 @@ export const aiRouter = router({
       content: z.string(),
       noteId: z.number()
     }))
-    .mutation(async function ({ input }) {
+    .mutation(async function ({ input, ctx }) {
+      // The service trusts its callers, so check access before the note text reaches the model.
+      const note = await prisma.notes.findFirst({
+        where: { id: input.noteId, ...visibleNoteWhere(Number(ctx.id)) },
+        select: { id: true },
+      });
+      if (!note) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Note not found or you do not have access' });
+      }
       return await AiService.AIComment(input)
     }),
 
