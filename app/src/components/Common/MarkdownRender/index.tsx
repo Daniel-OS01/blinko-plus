@@ -1,6 +1,7 @@
 import { helper } from '@/lib/helper';
 import { useTheme } from 'next-themes';
-import React from 'react';
+import React, { Fragment } from 'react';
+import { splitHashtag } from '@shared/lib/hashtag';
 import { BaseStore } from '@/store/baseStore';
 import { useTextDirection } from '@/lib/textDirection';
 import ReactMarkdown from 'react-markdown';
@@ -34,19 +35,20 @@ const HighlightTags = observer(({ text, }: { text: any }) => {
     return lines.map((line, lineIndex) => {
       const parts = line.split(/\s+/);
       const processedParts = parts.map((part, index) => {
-        if (part.startsWith('#') && part.length > 1 && part.match(helper.regex.isContainHashTag)) {
+        const word = splitHashtag(part);
+        if (word && word.tag.match(helper.regex.isContainHashTag)) {
           const isShareMode = location.pathname.includes('share')
-          if (isShareMode) return <span key={`${lineIndex}-${index}`} className={`w-fit select-none blinko-tag px-1 font-bold cursor-pointer hover:opacity-80 !transition-all`}>{part + " "}</span>
+          if (isShareMode) return <Fragment key={`${lineIndex}-${index}`}>{word.before}<span className={`w-fit select-none blinko-tag px-1 font-bold cursor-pointer hover:opacity-80 !transition-all`}>{word.tag}</span>{word.after + " "}</Fragment>
           return (
-            <span key={`${lineIndex}-${index}`}
+            <Fragment key={`${lineIndex}-${index}`}>{word.before}<span
               className={`select-none blinko-tag px-1 font-bold cursor-pointer hover:opacity-80 !transition-all ${isShareMode ? 'pointer-events-none' : ''}`}
               onClick={async () => {
                 if (isShareMode) return;
-                navigate(`/?path=all&searchText=${encodeURIComponent(part)}`);
+                navigate(`/?path=all&searchText=${encodeURIComponent(word.tag)}`);
                 RootStore.Get(BlinkoStore).forceQuery++
               }}>
-              {part + " "}
-            </span>
+              {word.tag}
+            </span>{word.after + " "}</Fragment>
           );
         } else {
           return part + " ";
