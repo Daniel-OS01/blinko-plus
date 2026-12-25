@@ -40,7 +40,7 @@ The prompt is what the AI will execute when the task runs. For example:
       if (!user) {
         return { success: false, error: 'Authentication failed' };
       }
-      userId = Number(user.id);
+      userId = Number(user.sub);
     } else {
       return { success: false, error: 'No authentication provided' };
     }
@@ -92,7 +92,7 @@ export const deleteScheduledTaskTool = createTool({
       if (!user) {
         return { success: false, error: 'Authentication failed' };
       }
-      userId = Number(user.id);
+      userId = Number(user.sub);
     } else {
       return { success: false, error: 'No authentication provided' };
     }
@@ -154,7 +154,7 @@ export const listScheduledTasksTool = createTool({
       if (!user) {
         return { success: false, error: 'Authentication failed' };
       }
-      userId = Number(user.id);
+      userId = Number(user.sub);
     } else {
       return { success: false, error: 'No authentication provided' };
     }

@@ -11,6 +11,7 @@ import { verifyPassword } from '@prisma/seed';
 import { getGlobalConfig } from '../../routerTrpc/config';
 import { getNextAuthSecret, generateToken, generateApiToken } from '../../lib/helper';
 import { cache } from '@shared/lib/cache';
+import { comparableHash, LOGIN_FAILED_MESSAGE, LOGIN_LIMIT_MESSAGE, loginLimit } from '../../lib/loginLimit';
 
 // Cache TTL in milliseconds (20 seconds)
 const CACHE_TTL = 20 * 1000;
@@ -64,7 +65,7 @@ export const ensureOAuthStrategies = async (providerId?: string) => {
   }
 };
 
-async function handleOAuthCallback(accessToken: string, refreshToken: string, profile: any, done: any) {
+export async function handleOAuthCallback(accessToken: string, refreshToken: string, profile: any, done: any) {
   try {
     let userName = profile.username || profile.displayName || profile.id.toString();
 
@@ -76,6 +77,14 @@ async function handleOAuthCallback(accessToken: string, refreshToken: string, pr
     });
 
     if (!existingUser) {
+      // Same rule as password registration: after the first account, only when it is allowed.
+      if ((await prisma.accounts.count()) > 0) {
+        const allowRegister = await prisma.config.findFirst({ where: { key: 'isAllowRegister' } });
+        if (!allowRegister || (allowRegister.config as { value?: unknown })?.value === false) {
+          return done(null, false, { message: 'not allow register' });
+        }
+      }
+
       const newUser = await prisma.accounts.create({
         data: {
           name: userName,
@@ -200,8 +209,16 @@ const initLocalStrategy = () => {
       {
         usernameField: 'username',
         passwordField: 'password',
+        passReqToCallback: true,
       },
-      async (username, password, done) => {
+      async (req, username, password, done) => {
+        if (typeof username !== 'string' || typeof password !== 'string') {
+          return done(null, false, { message: LOGIN_FAILED_MESSAGE });
+        }
+        const limitKey = loginLimit.key(req.ip, username);
+        if (!loginLimit.take(limitKey)) {
+          return done(null, false, { message: LOGIN_LIMIT_MESSAGE, status: 429 } as any);
+        }
         try {
           const users = await cache.wrap(`users_by_name_${username}`, async () => {
             return await prisma.accounts.findMany({
@@ -210,12 +227,13 @@ const initLocalStrategy = () => {
           }, { ttl: CACHE_TTL });
 
           if (users.length === 0) {
-            return done(null, false, { message: 'User not found' });
+            await verifyPassword(password, comparableHash());
+            return done(null, false, { message: LOGIN_FAILED_MESSAGE });
           }
 
           const correctUsers = await Promise.all(
             users.map(async (user) => {
-              if (await verifyPassword(password, user.password ?? '')) {
+              if (await verifyPassword(password, comparableHash(user.password))) {
                 return user;
               }
             })
@@ -224,8 +242,9 @@ const initLocalStrategy = () => {
           const user = correctUsers.find((u) => u !== undefined);
 
           if (!user) {
-            return done(null, false, { message: 'Incorrect password' });
+            return done(null, false, { message: LOGIN_FAILED_MESSAGE });
           }
+          loginLimit.reset(limitKey);
 
           const config = await getGlobalConfig({
             ctx: {
@@ -251,6 +270,7 @@ const initLocalStrategy = () => {
 
           return done(null, { ...user, token });
         } catch (error) {
+          loginLimit.release(limitKey);
           return done(error);
         }
       }

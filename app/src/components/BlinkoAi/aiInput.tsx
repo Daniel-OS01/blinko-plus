@@ -8,6 +8,7 @@ import { api } from '@/lib/trpc';
 import { AiStore } from '@/store/aiStore';
 import { RootStore } from '@/store/root';
 import { DialogStore } from '@/store/module/Dialog';
+import { UserStore } from '@/store/user';
 import { AiConversactionList } from './aiConversactionList';
 import { PromiseCall } from '@/store/standard/PromiseState';
 import { BlinkoSelectNote } from '../Common/BlinkoSelectNote';
@@ -203,25 +204,27 @@ export const AiInput = observer(({ onSubmit, className, withoutOutline }: AiInpu
 
           <div className="ml-auto"></div>
 
-          <IconButton
-            onClick={async () => {
-              RootStore.Get(DialogStore).setData({
-                isOpen: true,
-                size: '2xl',
-                onlyContent: true,
-                title: t('settings'),
-                content: (
-                  <ScrollArea className="h-full md:h-[600px]" onBottom={() => { }}>
-                    <AiSetting />
-                  </ScrollArea>
-                ),
-              });
-            }}
-            tooltip={t('settings')}
-            icon="hugeicons:settings-03"
-            size={20}
-            containerSize={30}
-          />
+          {RootStore.Get(UserStore).isSuperAdmin && (
+            <IconButton
+              onClick={async () => {
+                RootStore.Get(DialogStore).setData({
+                  isOpen: true,
+                  size: '2xl',
+                  onlyContent: true,
+                  title: t('settings'),
+                  content: (
+                    <ScrollArea className="h-full md:h-[600px]" onBottom={() => { }}>
+                      <AiSetting />
+                    </ScrollArea>
+                  ),
+                });
+              }}
+              tooltip={t('settings')}
+              icon="hugeicons:settings-03"
+              size={20}
+              containerSize={30}
+            />
+          )}
 
           <IconButton
             onClick={async () => {

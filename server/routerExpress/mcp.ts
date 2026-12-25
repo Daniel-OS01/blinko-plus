@@ -5,6 +5,7 @@ import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { getTokenFromRequest } from '@server/lib/helper';
+import { isMcpToolGranted } from '@server/lib/tokenScope';
 import { searchBlinkoTool } from '@server/aiServer/tools/searchBlinko';
 import { upsertBlinkoTool } from '@server/aiServer/tools/createBlinko';
 import { updateBlinkoTool } from '@server/aiServer/tools/updateBlinko';
@@ -67,7 +68,7 @@ function getSseSessionId(req: express.Request): string | undefined {
 
 async function authenticateRequest(req: express.Request, res: express.Response): Promise<AuthContext | null> {
   try {
-    const authContext = await getTokenFromRequest(req);
+    const authContext = await getTokenFromRequest(req, { allowRestricted: true });
     if (!authContext) {
       res.status(401).json({ error: 'Unauthorized' });
       return null;
@@ -82,7 +83,8 @@ async function authenticateRequest(req: express.Request, res: express.Response):
 }
 
 function isSameSessionUser(currentAuth: AuthContext, sessionAuth: AuthContext): boolean {
-  return currentAuth.id === sessionAuth.id && currentAuth.role === sessionAuth.role;
+  return currentAuth.id === sessionAuth.id && currentAuth.role === sessionAuth.role
+    && JSON.stringify(currentAuth.permissions) === JSON.stringify(sessionAuth.permissions);
 }
 
 async function authenticateSessionRequest(
@@ -144,6 +146,9 @@ function createBlinkoMcpServer(getAuthContext: () => AuthContext) {
   });
 
   const createToolWithContext = (toolName: string, tool: any) => {
+    // The session is bound to one set of scopes, so a hidden tool stays unknown to it.
+    if (!isMcpToolGranted(getAuthContext(), toolName)) return;
+
     const mcpSchema = tool.inputSchema.shape;
 
     server.registerTool(
@@ -237,12 +242,11 @@ async function createSseTransport(
   authContext: AuthContext,
   res: express.Response,
 ): Promise<SSEServerTransport> {
-  let session!: SseSession;
-  const server = createBlinkoMcpServer(() => session.authContext);
   const transport = new SSEServerTransport('/messages', res);
   const sessionId = transport.sessionId;
+  const session: SseSession = { authContext, transport };
+  const server = createBlinkoMcpServer(() => session.authContext);
 
-  session = { authContext, transport };
   sseSessions.set(sessionId, session);
   console.log(`[MCP SSE] Session initialized: ${sessionId}`);
 

@@ -28,6 +28,7 @@ mock.module('../../../app/src/store/user', () => ({ UserStore }));
 mock.module('../../../app/src/store/module/Toast/Toast', () => ({ ToastPlugin }));
 mock.module('../../../app/src/store/module/Dialog', () => ({ DialogStore }));
 mock.module('../../../app/src/store', () => ({ RootStore: { Get: (kind: any) => kind === UserStore ? store : kind === ToastPlugin ? toast : { close() {} } } }));
+mock.module('../../../app/src/lib/i18n', () => ({ default: { t: (key: string) => key } }));
 mock.module('../../../app/src/lib/event', () => ({ eventBus: { on() {}, off() {}, emit() {} } }));
 mock.module('@heroui/react', () => ({ Button: () => null }));
 const { default: OAuthCallback } = await import('../../../app/src/pages/oauth-callback');

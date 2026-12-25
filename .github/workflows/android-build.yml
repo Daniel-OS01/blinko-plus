@@ -181,7 +181,7 @@ jobs:
           echo "Original APK file:"
           ls -la
           # Rename APK file
-          mv app-universal-release.apk Blinko_${VERSION}_universal.apk
+          mv app-universal-release.apk "Blinko_${VERSION}_universal.apk"
           echo "Renamed APK file:"
           ls -la
 

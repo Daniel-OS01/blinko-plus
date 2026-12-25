@@ -10,6 +10,7 @@
 
 import { initTRPC, TRPCError } from '@trpc/server';
 import type { Context } from '../context';
+import { isScopeGranted } from '../lib/tokenScope';
 import superjson from 'superjson'
 import { OpenApiMeta } from 'trpc-to-openapi';
 
@@ -21,8 +22,19 @@ export const t = initTRPC.context<Context>().meta<OpenApiMeta>().create({
 });
 
 export const router = t.router;
-export const publicProcedure = t.procedure;
-export const authProcedure = t.procedure.use(async ({ ctx, next, path }) => {
+const tokenScopeMiddleware = t.middleware(async ({ ctx, next, path }) => {
+  if (!isScopeGranted(ctx, path)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: 'This token does not have permission to access this endpoint'
+    });
+  }
+  return next({ ctx });
+});
+
+// Public resolvers also act on an optional identity, so token scopes apply here too.
+export const publicProcedure = t.procedure.use(tokenScopeMiddleware);
+export const authProcedure = t.procedure.use(async ({ ctx, next }) => {
   //@ts-ignore
   if (!ctx?.name || ctx?.requiresTwoFactor) {
     throw new TRPCError({
@@ -30,21 +42,12 @@ export const authProcedure = t.procedure.use(async ({ ctx, next, path }) => {
       message: 'Unauthorized'
     })
   }
-  if (ctx.permissions && Array.isArray(ctx.permissions)) {
-    const hasPermission = ctx.permissions.some(perm => path?.includes(perm));
-    if (!hasPermission) {
-      throw new TRPCError({
-        code: "FORBIDDEN",
-        message: 'This token does not have permission to access this endpoint'
-      });
-    }
-  }
 
   return next({
     ctx,
     ...{ id: ctx.sub }
   })
-})
+}).use(tokenScopeMiddleware)
 
 
 export const demoAuthMiddleware = t.middleware(async ({ ctx, next }) => {

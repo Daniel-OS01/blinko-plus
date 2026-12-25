@@ -9,6 +9,7 @@ const shares = [{ noteId: 30, accountId: 1, canEdit: true }];
 const enrich = (file: any) => ({ ...file, note: notes.find(note => note.id === file.noteId) ?? null });
 function matches(row: any, where: any): boolean {
   return Object.entries(where).every(([key, value]: [string, any]) => {
+    if (key === 'AND') return value.every((item: any) => matches(row, item));
     if (key === 'OR') return value.some((item: any) => matches(row, item));
     if (key === 'note') return !!row.note && matches(row.note, value);
     if (key === 'internalShares') return shares.some(share => share.noteId === row.id && matches(share, value.some));
@@ -57,6 +58,7 @@ const db: any = {
   tagsToNote: { findMany: async () => [] },
   tag: { deleteMany: async () => ({ count: 0 }) },
   noteReference: { findMany: async () => [] },
+  $queryRaw: async () => [],
   $transaction: async (fn: any) => {
     beforeTransaction?.();
     beforeTransaction = undefined;
