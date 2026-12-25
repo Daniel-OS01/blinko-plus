@@ -81,7 +81,7 @@ export const ResourceItemPreview = ({
         {showExtraInfo && (
           <div className="text-xs text-gray-500 flex items-center gap-2 my-1">
             <span className="rounded-md px-1.5 py-0.5 bg-default-100 text-default-600">{fileNameAndExt.ext}</span>
-            <bdi>{filesize(Number(item.size))}</bdi> · <bdi>{dayjs(item.createdAt).format('YYYY-MM-DD HH:mm')}</bdi>
+            <span><bdi>{filesize(Number(item.size))}</bdi> · <bdi>{dayjs(item.createdAt).format('YYYY-MM-DD HH:mm')}</bdi></span>
           </div>
         )}
         {!showExtraInfo && <div className="text-xs text-gray-500">{dayjs(item.createdAt).format('YYYY-MM-DD HH:mm')}</div>}

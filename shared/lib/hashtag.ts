@@ -14,13 +14,15 @@ export function trimHashtag(tag: string): string {
   return tag;
 }
 
-/** Splits a whitespace delimited word such as "(#tag)," into its parts. */
+/**
+ * Splits a whitespace delimited word such as "#tag," into the tag and what follows it.
+ * A tag starts the word: "(#fff)", "[#123](url)" and "{#anchor}" are colours, links and heading ids.
+ */
 export function splitHashtag(word: string) {
-  const match = /^([(\[{]*)(#.*)$/.exec(word);
-  if (!match) return null;
-  const tag = trimHashtag(match[2]!);
+  if (!/^#[^#]+$/.test(word)) return null;
+  const tag = trimHashtag(word);
   if (tag.length < 2) return null;
-  return { before: match[1]!, tag, after: match[2]!.slice(tag.length) };
+  return { tag, after: word.slice(tag.length) };
 }
 
 interface IndexedText {
@@ -44,7 +46,7 @@ function cut({ text, at }: IndexedText, pattern: RegExp): IndexedText {
 function findHashtags(input: string) {
   const unescaped = cut({ text: input, at: Array.from({ length: input.length }, (_, i) => i) }, /\\/g);
   const { text, at } = cut(unescaped, /```[\s\S]*?```/g);
-  const hashtagRegex = /(?<!:\/\/)(?<=(?:^|\s)[(\[{]*)#[^\s#]+(?=\s|$)/g;
+  const hashtagRegex = /(?<!:\/\/)(?<=^|\s)#[^\s#]+(?=\s|$)/g;
   const tags = [...text.matchAll(hashtagRegex)]
     .map((match) => ({ tag: trimHashtag(match[0]), index: match.index! }))
     .filter(({ tag }) => tag.length > 1);
