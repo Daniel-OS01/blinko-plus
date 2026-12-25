@@ -117,17 +117,21 @@ try {
 
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[title="Welcome"]')).direction), 'ltr');
 
-  const nested = await page.evaluate(() => {
+  // Plain items, and the wrappers of a clickable task (ListItem.tsx).
+  for (const [open, close] of [['', ''], ['<div><div>', '</div></div>']]) {
+  const nested = await page.evaluate(([open, close]) => {
     const note = document.getElementById('note');
-    note.innerHTML = '<ul><li>English<ul><li>עברית</li><li>nested</li></ul></li><li>פריט<ul><li>English</li><li>מקונן</li></ul></li></ul>';
+    const item = (text, children = '') => `<li>${open}${text}${children && `<ul>${children}</ul>`}${close}</li>`;
+    note.innerHTML = `<ul>${item('English', item('עברית') + item('nested'))}${item('פריט', item('English') + item('מקונן'))}</ul>`;
     testApp.applyDirection(note, 'auto');
     const edge = (el, side) => Math.abs(el.getBoundingClientRect()[side] - note.getBoundingClientRect()[side]);
     const [english, he1, en1, hebrew, en2, he2] = note.querySelectorAll('li');
     return { top: [edge(english, 'left'), edge(hebrew, 'right')], mixed: [edge(he1, 'right'), edge(en2, 'left')], same: [edge(en1, 'left'), edge(he2, 'right')] };
-  });
+  }, [open, close]);
   // Two levels in, whichever side the parent is on.
   assert.deepEqual(nested.mixed, nested.same);
   assert.ok(nested.mixed[0] > nested.top[0]);
+  }
 
   const bars = await page.evaluate(() => {
     const note = document.getElementById('note');

@@ -20,9 +20,11 @@ input:is([type="email"], [type="url"], [type="tel"]) {
   margin-inline-start: 2em;
 }
 
-/* An item on the other side from its parent does not inherit the parent's indent. */
+/* An item on the other side from its parent does not inherit the parent's indent. A clickable task wraps its content in two divs. */
 :is(.markdown-body, .vditor-reset) li:dir(ltr) > :is(ul, ol) > li:dir(rtl),
-:is(.markdown-body, .vditor-reset) li:dir(rtl) > :is(ul, ol) > li:dir(ltr) {
+:is(.markdown-body, .vditor-reset) li:dir(rtl) > :is(ul, ol) > li:dir(ltr),
+.markdown-body li:dir(ltr) > div > div > :is(ul, ol) > li:dir(rtl),
+.markdown-body li:dir(rtl) > div > div > :is(ul, ol) > li:dir(ltr) {
   margin-inline-start: 4em;
 }
 

@@ -138,10 +138,10 @@ export const TagListPanel = observer(() => {
 
               <div className="truncate overflow-hidden whitespace-nowrap" dir="auto" title={element.name}>
                 {element.name}
-                {isBranch && element.children?.length > 0 && (
-                  <span className="ms-1 text-xs opacity-60">({element.children.length})</span>
-                )}
               </div>
+              {isBranch && element.children?.length > 0 && (
+                <span className="shrink-0 ms-1 text-xs opacity-60">({element.children.length})</span>
+              )}
               <Dropdown>
                 <DropdownTrigger>
                   <div className="ms-auto group-hover:opacity-100 opacity-0 !transition-all group-hover:translate-x-0 translate-x-2">
