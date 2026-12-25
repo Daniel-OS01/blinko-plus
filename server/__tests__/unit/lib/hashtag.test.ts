@@ -37,7 +37,7 @@ describe('hashtag parsing', () => {
   test('saving notes and rendering use the shared parser', () => {
     const root = new URL('../../../../', import.meta.url);
     const source = (path: string) => readFileSync(new URL(path, root), 'utf8');
-    expect(source('server/routerTrpc/note.ts')).toContain("from '@shared/lib/hashtag'");
+    expect(source('server/lib/noteTags.ts')).toContain("from '@shared/lib/hashtag'");
     expect(source('app/src/components/Common/MarkdownRender/index.tsx')).toContain('splitHashtag(');
   });
 });
