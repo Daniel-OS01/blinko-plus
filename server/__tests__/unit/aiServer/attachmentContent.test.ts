@@ -29,7 +29,8 @@ mock.module('../../../routerTrpc/_app', () => ({ userCaller: () => ({}) }));
 mock.module('../../../jobs/rebuildEmbeddingJob', () => ({ RebuildEmbeddingJob: {} }));
 mock.module('@server/lib/helper', () => ({ getAllPathTags: async () => [], SendWebhook: async () => {} }));
 mock.module('@server/lib/commentWebhook', () => ({ commentWebhookInclude: {}, sendCommentWebhook: async () => {} }));
-mock.module('ai', () => ({ embedMany: async ({ values }: any) => ({ embeddings: values.map(() => [0]) }) }));
+const ai = await import('ai');
+mock.module('ai', () => ({ ...ai, embedMany: async ({ values }: any) => ({ embeddings: values.map(() => [0]) }) }));
 
 const { AiService } = await import('../../../aiServer');
 

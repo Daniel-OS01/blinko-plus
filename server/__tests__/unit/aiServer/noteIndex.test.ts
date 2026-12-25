@@ -17,7 +17,9 @@ mock.module('../../../prisma', () => ({
     tag: { findUnique: async () => ({ name: 'private' }) },
   },
 }));
+const ai = await import('ai');
 mock.module('ai', () => ({
+  ...ai,
   embedMany: async ({ values }: any) => {
     await embed(values);
     return { embeddings: values.map(() => [1, 0]) };
