@@ -26,6 +26,7 @@ const db: any = {
   notes,
   tagsToNote: { findMany: async () => [] },
   $queryRaw: async () => [],
+  $executeRaw: async () => 0,
   $transaction: async (fn: any) => fn(db),
 };
 const configRow = { isUseAiPostProcessing: true };
