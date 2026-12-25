@@ -1,18 +1,29 @@
 import type { NoteType } from '@shared/lib/types';
 
+// Link changes made before the links of the note were known.
+export type LinkEdits = { added: number[]; removed: number[] };
+export const applyLinkEdits = (links: number[], edits?: LinkEdits) => !edits ? links :
+  [...links.filter(id => !edits.added.includes(id) && !edits.removed.includes(id)), ...edits.added];
+
 export type Snapshot = {
   content: string;
-  type: NoteType;
-  references: number[];
+  // Left out for a recovered edit whose type was not stored.
+  type?: NoteType;
+  // Left out when the note was opened without its links, so saving keeps them.
+  references?: number[];
+  linkEdits?: LinkEdits;
   attachments: { name: string; path: string; size: number; type: string }[];
   metadata?: Record<string, unknown>;
 };
 type Pending = { data: Snapshot; id?: number; token: string; attempted?: boolean; base?: string };
+type Draft = { id?: number; data: Snapshot };
+const UNOWNED = 'blinko:unowned-drafts';
 type Host = {
   account(): string;
-  write(data: Snapshot & { id?: number }): Promise<{ id: number; updatedAt: Date }>;
+  write(data: Omit<Snapshot, 'linkEdits'> & { id?: number }): Promise<{ id: number; updatedAt: Date }>;
   findCreation(token: string): Promise<number | undefined>;
   read(id: number): Promise<string | undefined>;
+  links(id: number): Promise<number[]>;
   acknowledged(id: number, data: Snapshot, created: boolean, closed: boolean, updatedAt: Date): void;
   warn(key: string): void;
 };
@@ -22,8 +33,66 @@ export class NoteAutosaves {
   private writers = new Map<string, NoteWriter>();
   constructor(private host: Host) {}
 
+  owner() { return String(this.host.account() || ''); }
+
+  async links(id: number) { return this.host.links(id); }
+
+  // The unsent new note, or the unsent edit of one note, of the signed in account.
+  draft(id?: number): Snapshot | undefined {
+    try {
+      const item: Pending | null = JSON.parse(localStorage.getItem('blinko:pending:' + this.owner() + ':' + (id ?? 'new')) || 'null');
+      return typeof item?.data?.content === 'string' ? item.data : undefined;
+    } catch { return undefined; }
+  }
+
+  // The unsent edits of the signed in account.
+  edits(): { id: number; content: string }[] {
+    const prefix = 'blinko:pending:' + this.owner() + ':';
+    return Object.keys(localStorage).filter(key => key.startsWith(prefix)).flatMap(key => {
+      const id = Number(key.slice(prefix.length));
+      const content = id ? this.draft(id)?.content : undefined;
+      return content === undefined ? [] : [{ id, content }];
+    });
+  }
+
+  get hasUnowned() { return !!localStorage.getItem(UNOWNED); }
+
+  // Move drafts from the older storage to their account, or keep them for the next one that signs in.
+  keep(account: string, drafts: Draft[]) {
+    try {
+      // The older storage also mirrors pending drafts. Those already have an owner.
+      const unsent = drafts.filter(({ id, data }) => !Object.keys(localStorage).some(key => {
+        if (!key.startsWith('blinko:pending:') || !key.endsWith(':' + (id ?? 'new'))) return false;
+        try { return JSON.parse(localStorage.getItem(key)!).data.content.startsWith(data.content); } catch { return false; }
+      }));
+      if (account) unsent.forEach(draft => this.adopt(account, draft));
+      else if (unsent.length) localStorage.setItem(UNOWNED, JSON.stringify([...this.unowned(), ...unsent]));
+    } catch { this.host.warn('autosave-storage-error'); }
+  }
+
+  claim() {
+    const account = this.owner();
+    if (!account || !this.hasUnowned) return;
+    try {
+      const rest = this.unowned().filter(draft => !this.adopt(account, draft));
+      if (rest.length) localStorage.setItem(UNOWNED, JSON.stringify(rest));
+      else localStorage.removeItem(UNOWNED);
+    } catch { this.host.warn('autosave-storage-error'); }
+  }
+
+  private unowned(): Draft[] { return JSON.parse(localStorage.getItem(UNOWNED) || '[]'); }
+
+  private adopt(account: string, { id, data }: Draft) {
+    const key = 'blinko:pending:' + account + ':' + (id ?? 'new');
+    if (localStorage.getItem(key)) return false;
+    // The original text is unknown. An empty base asks for review instead of overwriting the note.
+    const item: Pending = { data, id, token: crypto.randomUUID(), base: id ? '' : undefined };
+    localStorage.setItem(key, JSON.stringify(item));
+    return true;
+  }
+
   open(id?: number, base?: string) {
-    const account = String(this.host.account() || '');
+    const account = this.owner();
     if (!account) throw new Error('Sign in before saving');
     const key = 'blinko:pending:' + account + ':' + (id ?? 'new');
     let writer = this.writers.get(key);
@@ -97,6 +166,13 @@ class NoteWriter {
     if (reviewed) this.recovering = false;
     if (!this.pending) this.retry = 0;
     this.attach();
+    // Leaving the links out does not take back link changes that are still waiting.
+    const waiting = this.pending?.data;
+    if (waiting && !data.references) {
+      data = waiting.references
+        ? { ...data, references: applyLinkEdits(waiting.references, data.linkEdits), linkEdits: undefined }
+        : { ...data, linkEdits: data.linkEdits ?? waiting.linkEdits };
+    }
     const json = JSON.stringify(data);
     if (this.pending && JSON.stringify(this.pending.data) === json) return this.durable;
     if (!this.pending && json === this.last) return true;
@@ -151,6 +227,9 @@ class NoteWriter {
             return false;
           }
         }
+        const { linkEdits, ...data } = item.data;
+        // The server replaces the whole set, so a change needs the links that are already there.
+        if (linkEdits && this.id) data.references = applyLinkEdits(await this.host.links(this.id), linkEdits);
         this.recovering = false;
         if (String(this.host.account()) !== this.account) return false;
         if (!this.id) {
@@ -158,8 +237,8 @@ class NoteWriter {
           this.persist();
         }
         const result = await this.host.write({
-          ...item.data, id: this.id,
-          metadata: this.originalId ? item.data.metadata : { ...item.data.metadata, blinkoDraftId: this.token },
+          ...data, id: this.id,
+          metadata: this.originalId ? data.metadata : { ...data.metadata, blinkoDraftId: this.token },
         });
         if (!result?.id || (this.id && this.id !== result.id)) throw Error('Save not acknowledged');
         this.id = result.id;

@@ -185,6 +185,8 @@ export class UserStore implements Store {
   clear() {
     this.tokenData.save(null);
     this.isSetup = false;
+    // An open editor dialog would stay on screen for the next account.
+    RootStore.Get(DialogStore).isOpen = false;
     localStorage.removeItem('token');
     eventBus.emit('user:clear', this);
   }

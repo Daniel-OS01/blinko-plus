@@ -45,7 +45,8 @@ async function iconOffset(label, expectedIcon) {
     if (icons.childElementCount !== 1 || icons.firstElementChild.dataset.icon !== icon) {
       throw new Error('Expected a single ' + icon + ' before ' + el.title);
     }
-    const edge = getComputedStyle(el).direction === 'rtl' ? 'right' : 'left';
+    // The row's direction. The name follows its own text.
+    const edge = getComputedStyle(icons).direction === 'rtl' ? 'right' : 'left';
     return Math.abs(el.getBoundingClientRect()[edge] - icons.getBoundingClientRect()[edge]);
   }, expectedIcon);
 }

@@ -9,7 +9,7 @@ The language used for menus, labels and dates. The interface opens right to left
 _Avoid_: Note language
 
 **Text direction**:
-The reading order for note content defaults to right to left. Automatic direction follows the first strong character in each paragraph. Readers can also choose right to left or left to right.
+The reading order for note content. The default is automatic direction, which follows the first strong character in each paragraph. Readers can also choose right to left or left to right.
 _Avoid_: Interface language, alignment
 
 **Direction override**:
