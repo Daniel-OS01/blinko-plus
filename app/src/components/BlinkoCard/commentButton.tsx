@@ -26,6 +26,16 @@ import { ToastPlugin } from '@/store/module/Toast/Toast';
 import { BlinkoItem } from '.';
 import { getBlinkoFileUrl } from '@/lib/blinkoEndpoint';
 import { FallbackImage } from '../Common/FallbackImage';
+
+export const safeUA = (ua: string) => {
+  try {
+    const _ua = JSON.parse(ua)
+    return [_ua.os.name, _ua.browser.name].filter(Boolean).join(' ')
+  } catch (error) {
+    return ""
+  }
+}
+
 export type AvatarAccount = { image?: string; nickname?: string; name?: string; id?: any | number; };
 
 export const UserAvatar = observer(({ account, guestName, isAuthor, blinkoItem, withoutName, size = 20 }: {
@@ -125,10 +135,10 @@ const NestedComment = observer(({
         <MarkdownRender content={comment.content} />
         <div className="text-xs text-desc mt-1 flex items-center gap-2">
           <span>{dayjs(comment.createdAt).fromNow()}</span>
-          {Store.safeUA(comment?.guestUA ?? '') && (
+          {safeUA(comment?.guestUA ?? '') && (
             <>
               <span>·</span>
-              <span>{t('from')} {Store.safeUA(comment?.guestUA ?? '')}</span>
+              <span>{t('from')} {safeUA(comment?.guestUA ?? '')}</span>
             </>
           )}
         </div>
@@ -228,15 +238,7 @@ export const CommentDialog = observer(({ blinkoItem }: { blinkoItem: BlinkoItem 
         await Store.commentList.resetAndCall({});
         blinko.updateTicker++
       }
-    }),
-    safeUA: (ua: string) => {
-      try {
-        const _ua = JSON.parse(ua)
-        return _ua.os.name + ' ' + _ua.browser.name
-      } catch (error) {
-        return ""
-      }
-    }
+    })
   }));
 
   useEffect(() => {
@@ -318,8 +320,8 @@ export const SimpleCommentList = observer(({ blinkoItem }: { blinkoItem: BlinkoI
       {commentList.map((comment: Comment['items'][0]) => (
         <div key={comment.id} className="pb-[2px] ">
           <div className="ml-1 text-xs flex-1">
-            <span className='font-bold text-primary mr-1'> {comment.guestName || comment.account?.nickname || comment.account?.name || t('anonymous')}:</span>
-            {comment.content}
+            <span className='font-bold text-primary me-1'><bdi>{comment.guestName || comment.account?.nickname || comment.account?.name || t('anonymous')}</bdi>:</span>
+            <bdi>{comment.content}</bdi>
           </div>
         </div>
       ))}

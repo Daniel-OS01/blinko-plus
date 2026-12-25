@@ -136,7 +136,7 @@ export const TagListPanel = observer(() => {
                 {(!isBranch || element.metadata?.icon) && <Emoji icon={element.metadata?.icon as string} />}
               </div>
 
-              <div className="truncate overflow-hidden whitespace-nowrap" title={element.name}>
+              <div className="truncate overflow-hidden whitespace-nowrap" dir="auto" title={element.name}>
                 {element.name}
                 {isBranch && element.children?.length > 0 && (
                   <span className="ms-1 text-xs opacity-60">({element.children.length})</span>

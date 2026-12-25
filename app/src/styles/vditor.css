@@ -312,6 +312,11 @@
   z-index: 100;
 }
 
+/* Toolbar buttons run left to right, so their menus open toward the right. */
+html[dir="rtl"] .vditor-toolbar > .vditor-toolbar__item > :is(.vditor-panel, .vditor-hint):not(.vditor-panel--left) {
+  left: 0;
+}
+
 .vditor-panel--arrow:before {
   display: none;
 }
