@@ -15,6 +15,7 @@ const completions = mock(async (_options: any) => ({ result: { fullStream: [] },
 const postProcess = mock(async (_options: any) => {});
 const notes = {
   findFirst: async () => ({ id: 5, accountId: 1, content: 'PRIVATE' }),
+  findUnique: async ({ where }: any) => ({ id: where.id, accountId: 1, content: '' }),
   findMany: async () => [],
   create: async ({ data }: any) => { created.push(data); return { ...data, id: 17 }; },
 };
@@ -23,6 +24,8 @@ const db: any = {
   config: { findMany: async () => [], findFirst: async () => null },
   attachments: { findMany: async () => boundFiles, updateMany: async () => ({ count: 1 }) },
   notes,
+  tagsToNote: { findMany: async () => [] },
+  $queryRaw: async () => [],
   $transaction: async (fn: any) => fn(db),
 };
 const configRow = { isUseAiPostProcessing: true };
