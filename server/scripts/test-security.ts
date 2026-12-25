@@ -4,6 +4,7 @@ import path from "node:path";
 // Bun module mocks are process-wide. Isolate suites so one route fixture cannot
 // accidentally supply another suite's database or transport implementation.
 const cwd = fileURLToPath(new URL("..", import.meta.url));
+const failed: string[] = [];
 for (const suite of [
   "policies",
   "attachment-binding",
@@ -30,5 +31,10 @@ for (const suite of [
     ],
     { cwd, stdout: "inherit", stderr: "inherit" },
   );
-  if (result.exitCode !== 0) process.exit(result.exitCode || 1);
+  if (result.exitCode !== 0) failed.push(suite);
+}
+// Report every failure. Stopping at the first one hides the suites after it.
+if (failed.length) {
+  console.error(`Failed security suites: ${failed.join(", ")}`);
+  process.exit(1);
 }
