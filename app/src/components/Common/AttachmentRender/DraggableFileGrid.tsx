@@ -43,10 +43,14 @@ export const DraggableFileGrid = ({
 
       try {
         await api.notes.updateAttachmentsOrder.mutate({
-          attachments: newFiles.map((file, index) => ({
-            name: file.name,
-            sortOrder: index
-          }))
+          // A file that is still uploading has no path and belongs to no note yet.
+          attachments: newFiles
+            .map((file, index) => ({
+              name: file.name,
+              path: file.uploadPromise?.value,
+              sortOrder: index
+            }))
+            .filter(file => file.path)
         });
       } catch (error) {
         console.error('Failed to update attachments order:', error);

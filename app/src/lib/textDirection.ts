@@ -21,8 +21,15 @@ const blocks = 'p,li,ol,ul,h1,h2,h3,h4,h5,h6,blockquote,th,td,.vditor-sv > div';
 function setDirection(element: Element, preference: TextDirection) {
   if (element.closest('pre:not(.vditor-reset),code,.katex')) return;
   let direction = preference;
-  if (preference === 'auto' && !element.matches('ol,ul,blockquote')) {
-    if (element.matches('li')) {
+  if (preference === 'auto' && !element.matches('ol,ul')) {
+    if (element.matches('blockquote')) {
+      // dir=auto skips children that carry their own dir, so mirror the first one.
+      // Children are processed first, being later in document order.
+      const first = element.querySelector('p,li,h1,h2,h3,h4,h5,h6');
+      direction = first
+        ? first.matches(':dir(rtl)') ? 'rtl' : 'ltr'
+        : contentDirection(element.textContent ?? '', preference);
+    } else if (element.matches('li')) {
       // dir=auto skips descendants with dir. Mirror the first paragraph for
       // loose lists, and exclude nested lists when reading tight items.
       const paragraph = element.querySelector(':scope > p');
@@ -69,6 +76,8 @@ export function useTextDirection(direction: TextDirection) {
         setDirection(block, direction);
         const item = block.closest('li');
         if (item && item !== block && root.contains(item)) setDirection(item, direction);
+        const quote = block.closest('blockquote');
+        if (quote && quote !== block && root.contains(quote)) setDirection(quote, direction);
       }
     });
     observer.observe(root, { childList: true, subtree: true, characterData: direction === 'auto' });

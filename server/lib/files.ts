@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client, CopyObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, CopyObjectCommand } from "@aws-sdk/client-s3";
 import { getGlobalConfig } from "../routerTrpc/config";
 import { UPLOAD_FILE_PATH, TEMP_PATH } from "@shared/lib/pathConstant";
 import fs, { unlink, writeFile } from 'fs/promises';
@@ -44,6 +44,41 @@ export function sanitizeUploadFileName(name: string): string {
   }
 
   return sanitized;
+}
+
+const TARGET_EXISTS = 'A file with the same name already exists in the target folder';
+
+/**
+ * Rename a local file without ever replacing another one. Creating the target
+ * exclusively is atomic and, unlike a hard link, works on every filesystem;
+ * the rename then only replaces that empty reservation.
+ */
+async function renameWithoutOverwrite(from: string, to: string) {
+  try {
+    await (await fs.open(to, 'wx')).close();
+  } catch (error) {
+    throw error.code === 'EEXIST' ? new Error(TARGET_EXISTS) : error;
+  }
+  try {
+    await fs.rename(from, to);
+  } catch (error) {
+    await unlink(to);
+    throw error;
+  }
+}
+
+/**
+ * S3 copies replace their target, so check it first. Without the ListBucket permission S3 answers
+ * 403 for a missing key, so 403 counts as free: the caller has already checked the database.
+ */
+async function assertS3KeyIsFree(client: S3Client, bucket: string, key: string) {
+  try {
+    await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  } catch (error) {
+    if ([403, 404].includes(error.$metadata?.httpStatusCode)) return;
+    throw error;
+  }
+  throw new Error(TARGET_EXISTS);
 }
 
 export class FileService {
@@ -274,11 +309,16 @@ export class FileService {
       }
     } else {
       const filepath = this.extractAndValidatePath(api_attachment_path);
+      try {
+        await unlink(filepath);
+      } catch (error) {
+        // An already missing file counts as deleted, as it does in S3.
+        if (error.code !== 'ENOENT') throw error;
+      }
       const attachmentPath = await prisma.attachments.findFirst({ where: { path: api_attachment_path } })
       if (attachmentPath) {
         await prisma.attachments.delete({ where: { id: attachmentPath.id } })
       }
-      await unlink(filepath);
     }
   }
 
@@ -524,6 +564,7 @@ export class FileService {
         const newKey = normalizedDirPath ? `${normalizedDirPath}/${normalizedNewName}` : normalizedNewName;
 
         try {
+          await assertS3KeyIsFree(s3ClientInstance, config.s3Bucket, decodeURIComponent(newKey));
           await s3ClientInstance.send(new CopyObjectCommand({
             Bucket: config.s3Bucket,
             CopySource: encodeURIComponent(`${config.s3Bucket}/${decodeURIComponent(oldKey)}`),
@@ -553,7 +594,7 @@ export class FileService {
           throw new Error('Invalid new path: outside allowed directory');
         }
 
-        await fs.rename(oldFilePath, newFilePath);
+        await renameWithoutOverwrite(oldFilePath, newFilePath);
       }
     });
   }
@@ -581,6 +622,7 @@ export class FileService {
       }
 
       try {
+        await assertS3KeyIsFree(s3ClientInstance, config.s3Bucket, decodeURIComponent(newKey));
         await s3ClientInstance.send(new CopyObjectCommand({
           Bucket: config.s3Bucket,
           CopySource: encodeURIComponent(`${config.s3Bucket}/${decodeURIComponent(oldKey)}`),
@@ -600,7 +642,7 @@ export class FileService {
       const newFilePath = this.extractAndValidatePath(newPath);
 
       await fs.mkdir(path.dirname(newFilePath), { recursive: true });
-      await fs.rename(oldFilePath, newFilePath);
+      await renameWithoutOverwrite(oldFilePath, newFilePath);
 
       try {
         const oldDir = path.dirname(oldFilePath);

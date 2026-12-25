@@ -365,7 +365,8 @@
 }
 
 .vditor-reset blockquote {
-  border-left: 0.25em solid #EAB308;
+  border-left: none;
+  border-inline-start: 0.25em solid #EAB308;
   color: var(--desc);
 }
 

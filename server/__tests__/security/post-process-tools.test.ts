@@ -18,10 +18,11 @@ mock.module('../../aiServer/aiModelFactory', () => ({
   },
 }));
 mock.module('../../lib/files', () => ({ FileService: {} }));
+mock.module('../../lib/appendToNote', () => ({ appendToNote: async () => null }));
 mock.module('../../routerTrpc/notification', () => ({ CreateNotification: async () => {} }));
 mock.module('../../routerTrpc/_app', () => ({ userCaller: () => ({ notes: { upsert: async () => ({}) } }) }));
 mock.module('../../jobs/rebuildEmbeddingJob', () => ({ RebuildEmbeddingJob: {} }));
-mock.module('../../lib/helper', () => ({ getAllPathTags: async () => [] }));
+mock.module('../../lib/helper', () => ({ getAllPathTags: async () => [], SendWebhook: async () => {} }));
 mock.module('../../lib/commentWebhook', () => ({ commentWebhookInclude: {}, sendCommentWebhook: async () => {} }));
 
 const { AiService } = await import('../../aiServer');

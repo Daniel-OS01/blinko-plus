@@ -58,6 +58,8 @@ const db: any = {
   tagsToNote: { findMany: async () => [] },
   tag: { deleteMany: async () => ({ count: 0 }) },
   noteReference: { findMany: async () => [] },
+  $queryRaw: async () => [],
+  $executeRaw: async () => 0,
   $transaction: async (fn: any) => {
     beforeTransaction?.();
     beforeTransaction = undefined;
