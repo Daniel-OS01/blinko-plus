@@ -8,6 +8,7 @@ import { ARCHIVE_BLINKO_TASK_NAME, DBBAK_TASK_NAME } from '@shared/lib/sharedCon
 import { Memos } from '../jobs/memosJob';
 import { unlink } from 'fs/promises';
 import { FileService } from '../lib/files';
+import { authorizeImportFile } from '../lib/importFileAccess';
 import path from 'path';
 import fs from 'fs';
 import { MarkdownImporter } from '../jobs/markdownJob';
@@ -121,6 +122,7 @@ export const taskRouter = router({
     }))
     .mutation(async function* ({ input, ctx }) {
       const { filePath } = input
+      await authorizeImportFile(filePath, ctx);
       try {
         const fileResult = await FileService.getFile(filePath)
         const res = DBJob.RestoreDB(fileResult.path, ctx)
@@ -146,6 +148,7 @@ export const taskRouter = router({
       filePath: z.string() //xxxx.db
     }))
     .mutation(async function* ({ input, ctx }) {
+      await authorizeImportFile(input.filePath, ctx);
       try {
         const memos = new Memos();
         const dbPath = await memos.initDB(input.filePath);
@@ -170,6 +173,7 @@ export const taskRouter = router({
       filePath: z.string() // Path to .md file or .zip containing md files
     }))
     .mutation(async function* ({ input, ctx }) {
+      const { canDelete } = await authorizeImportFile(input.filePath, ctx);
       try {
         const fileResult = await FileService.getFile(input.filePath);
         const markdownImporter = new MarkdownImporter();
@@ -182,10 +186,10 @@ export const taskRouter = router({
         try {
           if (fileResult.isTemporary && fileResult.cleanup) {
             await fileResult.cleanup()
-          } else {
+          } else if (canDelete) {
             await unlink(fileResult.path)
           }
-          await FileService.deleteFile(input.filePath);
+          if (canDelete) await FileService.deleteFile(input.filePath);
         } catch (error) {
           console.error("Failed to clean up files after markdown import:", error);
         }

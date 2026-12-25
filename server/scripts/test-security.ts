@@ -10,6 +10,7 @@ for (const suite of [
   "file-urls",
   "exports",
   "file-storage",
+  "import-access",
   "oauth-callback",
   "pending-two-factor",
   "authorization",
