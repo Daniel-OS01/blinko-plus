@@ -18,6 +18,7 @@ const errorKeys = new Map<string, string>([
   ['Verification failed', 'verification-failed'],
   ['Invalid verification code', 'invalid-verification-code'],
   ['Too many verification attempts', 'verification-limit'],
+  ['Too many login attempts, try again later', 'verification-limit'],
   ['Invalid or expired login challenge', 'invalid-login-challenge'],
   ['Login challenge already used or expired', 'invalid-login-challenge'],
   ['Unable to start verification', 'verification-start-failed'],

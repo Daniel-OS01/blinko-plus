@@ -96,7 +96,7 @@ router.post('/login', (req, res, next) => {
           userId: info.userId,
         });
       }
-      return res.status(401).json({ error: info?.message || 'Authentication failed' });
+      return res.status(info?.status === 429 ? 429 : 401).json({ error: info?.message || 'Authentication failed' });
     }
 
     try {

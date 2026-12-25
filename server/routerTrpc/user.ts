@@ -9,6 +9,7 @@ import { generateTOTP, generateTOTPQRCode, verifyTOTP, generateApiToken } from "
 import { deleteNotes } from './note';
 import { createSeed } from '@prisma/seedData';
 import { getGlobalConfig } from './config';
+import { comparableHash, LOGIN_FAILED_MESSAGE, LOGIN_LIMIT_MESSAGE, loginLimit } from '../lib/loginLimit';
 
 export const userRouter = router({
   list: authProcedure.use(superAdminAuthMiddleware)
@@ -654,27 +655,28 @@ export const userRouter = router({
       image: z.string().nullable(),
       loginType: z.string()
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { name, password } = input;
+      const limitKey = loginLimit.key(ctx.ip, name);
+      if (!loginLimit.take(limitKey)) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: LOGIN_LIMIT_MESSAGE });
+      }
 
-      const user = await prisma.accounts.findFirst({
-        where: { name }
+      const checkPassword = async () => {
+        const user = await prisma.accounts.findFirst({
+          where: { name }
+        });
+        const isPasswordValid = await verifyPassword(password, comparableHash(user?.password));
+        return isPasswordValid ? user : null;
+      };
+      const user = await checkPassword().catch((error) => {
+        loginLimit.release(limitKey);
+        throw error;
       });
-
       if (!user) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'user not found'
-        });
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: LOGIN_FAILED_MESSAGE });
       }
-
-      const isPasswordValid = await verifyPassword(password, user.password ?? '');
-      if (!isPasswordValid) {
-        throw new TRPCError({
-          code: 'UNAUTHORIZED',
-          message: 'password is incorrect'
-        });
-      }
+      loginLimit.reset(limitKey);
 
       const config = await getGlobalConfig({ ctx: { id: String(user.id), sub: String(user.id), name: user.name, role: user.role } as any });
       if (config.twoFactorEnabled) {

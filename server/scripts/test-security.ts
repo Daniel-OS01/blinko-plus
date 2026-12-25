@@ -14,6 +14,7 @@ for (const suite of [
   "pending-two-factor",
   "authorization",
   "http-auth",
+  "login-throttle",
   "http-files",
   "public-http",
   "public-runtime",
