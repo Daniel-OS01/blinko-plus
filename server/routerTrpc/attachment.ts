@@ -4,6 +4,7 @@ import { prisma } from '../prisma';
 import { Prisma } from '@prisma/client';
 import path from 'path';
 import { FileService } from '../lib/files';
+import { isFolderPlaceholder, isInFolder, renameFileInUrl, renameFolderInUrl, renameFolderPrefix } from '../lib/attachmentFolder';
 
 export interface AttachmentResult {
   id: number | null;
@@ -36,6 +37,55 @@ const mapAttachmentResult = (item: any): AttachmentResult => ({
   isFolder: item.is_folder,
   folderName: item.folder_name
 });
+
+type Relocation = {
+  attachment: { id: number; path: string; type: string };
+  data: { path: string; name?: string; perfixPath?: string; depth?: number };
+};
+
+/**
+ * Move the files, then update all rows in one transaction. If anything fails,
+ * the files already moved go back, so storage and database keep agreeing.
+ */
+async function relocateAttachments(
+  relocations: Relocation[],
+  moveFile: (from: string, to: string) => Promise<void> = (from, to) => FileService.moveFile(from, to)
+) {
+  const moves = new Map<string, string>();
+  for (const { attachment, data } of relocations) {
+    if (attachment.path !== data.path && !isFolderPlaceholder(attachment)) {
+      moves.set(attachment.path, data.path);
+    }
+  }
+
+  // A storage move silently overwrites its target, so refuse occupied targets.
+  const targets = [...new Set(moves.values())];
+  const occupied = targets.length < moves.size ||
+    (targets.length > 0 && (await prisma.attachments.findMany({ where: { path: { in: targets } } })).length > 0);
+  if (occupied) {
+    throw new Error('A file with the same name already exists in the target folder');
+  }
+
+  const moved: [string, string][] = [];
+  try {
+    for (const [from, to] of moves) {
+      await moveFile(from, to);
+      moved.push([from, to]);
+    }
+    return await prisma.$transaction(
+      relocations.map(({ attachment, data }) => prisma.attachments.update({ where: { id: attachment.id }, data }))
+    );
+  } catch (error) {
+    for (const [from, to] of moved.reverse()) {
+      try {
+        await moveFile(to, from);
+      } catch (undoError) {
+        console.error(`Failed to move ${to} back to ${from}:`, undoError);
+      }
+    }
+    throw error;
+  }
+}
 
 export const attachmentsRouter = router({
   createFolder: authProcedure
@@ -265,81 +315,75 @@ export const attachmentsRouter = router({
         throw new Error('File names cannot contain path separators');
       }
 
-      return await prisma.$transaction(async (tx) => {
-        if (isFolder && oldFolderPath) {
-          const attachments = await tx.attachments.findMany({
-            where: {
-              OR: [
-                {
-                  note: {
-                    accountId: Number(ctx.id)
-                  },
-                },
-                {
-                  accountId: Number(ctx.id)
-                }
-              ],
-              perfixPath: {
-                startsWith: oldFolderPath
-              }
-            }
-          });
-
-          try {
-            for (const attachment of attachments) {
-              const newPerfixPath = attachment.perfixPath?.replace(oldFolderPath, newName);
-              const oldPath = attachment.path;
-              const isS3File = oldPath.startsWith('/api/s3file/');
-              const baseUrl = isS3File ? '/api/s3file/' : '/api/file/';
-
-              const newPath = attachment.path.replace(
-                `${baseUrl}${oldFolderPath.split(',').join('/')}`,
-                `${baseUrl}${newName.split(',').join('/')}`
-              );
-
-              await FileService.moveFile(oldPath, newPath);
-
-              await tx.attachments.update({
-                where: { id: attachment.id },
-                data: {
-                  perfixPath: newPerfixPath,
-                  path: newPath,
-                  depth: newPerfixPath?.split(',').length
-                }
-              });
-            }
-            return { success: true };
-          } catch (error) {
-            throw new Error(`Failed to rename folder: ${error.message}`);
-          }
+      if (isFolder && oldFolderPath) {
+        if (newName.split(',').some(part => !part.trim() || part === '.' || part === '..' || /[/\\]/.test(part))) {
+          throw new Error('Invalid folder name');
         }
 
-        const attachment = await tx.attachments.findFirst({
+        const candidates = await prisma.attachments.findMany({
           where: {
-            id,
-            note: {
-              accountId: Number(ctx.id)
+            OR: [
+              {
+                note: {
+                  accountId: Number(ctx.id)
+                },
+              },
+              {
+                accountId: Number(ctx.id)
+              }
+            ],
+            perfixPath: {
+              startsWith: oldFolderPath
             }
           }
         });
-
-        if (!attachment) {
-          throw new Error('Attachment not found');
-        }
+        const attachments = candidates.filter(item => isInFolder(item.perfixPath, oldFolderPath));
 
         try {
-          await FileService.renameFile(attachment.path, input.newName);
-          return await tx.attachments.update({
-            where: { id: input.id },
-            data: {
-              name: input.newName,
-              path: attachment.path.replace(attachment.name, input.newName)
-            }
-          });
+          await relocateAttachments(attachments.map(attachment => {
+            const perfixPath = renameFolderPrefix(attachment.perfixPath!, oldFolderPath, newName);
+            return {
+              attachment,
+              data: {
+                perfixPath,
+                path: renameFolderInUrl(attachment.path, oldFolderPath, newName),
+                depth: perfixPath.split(',').length
+              }
+            };
+          }));
+          return { success: true };
         } catch (error) {
-          throw new Error(`Failed to rename file: ${error.message}`);
+          throw new Error(`Failed to rename folder: ${error.message}`);
+        }
+      }
+
+      // Prisma ignores an undefined id and would pick an arbitrary file.
+      if (id === undefined) {
+        throw new Error('Attachment not found');
+      }
+
+      const attachment = await prisma.attachments.findFirst({
+        where: {
+          id,
+          note: {
+            accountId: Number(ctx.id)
+          }
         }
       });
+
+      if (!attachment) {
+        throw new Error('Attachment not found');
+      }
+
+      try {
+        const [renamed] = await relocateAttachments(
+          [{ attachment, data: { name: newName, path: renameFileInUrl(attachment.path, newName) } }],
+          (from, to) => FileService.renameFile(from, path.posix.basename(to))
+        );
+        return renamed;
+      } catch (error) {
+        throw new Error(`Failed to rename file: ${error.message}`);
+      }
     }),
 
   move: authProcedure
@@ -350,52 +394,42 @@ export const attachmentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const { sourceIds, targetFolder } = input;
 
-      return await prisma.$transaction(async (tx) => {
-        const attachments = await tx.attachments.findMany({
-          where: {
-            id: { in: sourceIds },
-            note: {
-              accountId: Number(ctx.id)
-            }
+      const attachments = await prisma.attachments.findMany({
+        where: {
+          id: { in: sourceIds },
+          note: {
+            accountId: Number(ctx.id)
           }
-        });
-
-        if (attachments.length === 0) {
-          throw new Error('Attachments not found');
-        }
-
-        try {
-          for (const attachment of attachments) {
-            const newPerfixPath = targetFolder;
-            const oldPath = attachment.path;
-            const isS3File = oldPath.startsWith('/api/s3file/');
-            const baseUrl = isS3File ? '/api/s3file/' : '/api/file/';
-
-            const newPath = targetFolder 
-              ? `${baseUrl}${targetFolder.split(',').join('/')}/${attachment.name}`
-              : `${baseUrl}${attachment.name}`;
-
-            await FileService.moveFile(oldPath, newPath);
-
-            await tx.attachments.update({
-              where: { id: attachment.id },
-              data: {
-                perfixPath: newPerfixPath,
-                depth: newPerfixPath ? newPerfixPath.split(',').length : 0,
-                path: newPath
-              }
-            });
-          }
-          
-          return {
-            success: true,
-            message: 'Files moved successfully'
-          };
-        } catch (error) {
-          console.error('Move file error:', error);
-          throw new Error(`Failed to move files: ${error.message}`);
         }
       });
+
+      if (attachments.length === 0) {
+        throw new Error('Attachments not found');
+      }
+
+      try {
+        await relocateAttachments(attachments.map(attachment => {
+          const baseUrl = attachment.path.startsWith('/api/s3file/') ? '/api/s3file/' : '/api/file/';
+          return {
+            attachment,
+            data: {
+              perfixPath: targetFolder,
+              depth: targetFolder ? targetFolder.split(',').length : 0,
+              path: targetFolder
+                ? `${baseUrl}${targetFolder.split(',').join('/')}/${attachment.name}`
+                : `${baseUrl}${attachment.name}`
+            }
+          };
+        }));
+
+        return {
+          success: true,
+          message: 'Files moved successfully'
+        };
+      } catch (error) {
+        console.error('Move file error:', error);
+        throw new Error(`Failed to move files: ${error.message}`);
+      }
     }),
 
   delete: authProcedure
@@ -407,63 +441,87 @@ export const attachmentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const { id, isFolder, folderPath } = input;
 
-      return await prisma.$transaction(async (tx) => {
-        if (isFolder && folderPath) {
-          const attachments = await tx.attachments.findMany({
-            where: {
-              note: {
-                accountId: Number(ctx.id)
-              },
-              perfixPath: {
-                startsWith: folderPath
-              }
-            }
-          });
-
-          if (attachments.length === 0) {
-            return { success: true, message: 'Folder deleted successfully' };
-          }
-
-          try {
-            for (const attachment of attachments) {
-              await FileService.deleteFile(attachment.path);
-            }
-            return { success: true, message: 'Folder and its contents deleted successfully' };
-          } catch (error) {
-            throw new Error(`Failed to delete folder: ${error.message}`);
-          }
-        }
-
-        const attachment = await tx.attachments.findFirst({
+      if (isFolder && folderPath) {
+        const candidates = await prisma.attachments.findMany({
           where: {
-            id: id!,
             OR: [
               {
                 note: {
                   accountId: Number(ctx.id)
                 }
               },
+              // Folder placeholders and uploads not attached to a note. The user's
+              // uploads inside another account's note are left alone.
               {
-                accountId: Number(ctx.id)
+                accountId: Number(ctx.id),
+                noteId: null
               }
-            ]
+            ],
+            perfixPath: {
+              startsWith: folderPath
+            }
           }
         });
+        const attachments = candidates.filter(item => isInFolder(item.perfixPath, folderPath));
 
-        if (!attachment) {
-          throw new Error('Attachment not found or you do not have permission to delete it');
+        if (attachments.length === 0) {
+          return { success: true, message: 'Folder deleted successfully' };
         }
 
         try {
-          await FileService.deleteFile(attachment.path);
-          return {
-            success: true,
-            message: 'File deleted successfully'
-          };
+          for (const attachment of attachments) {
+            if (!isFolderPlaceholder(attachment)) {
+              await FileService.deleteFile(attachment.path);
+            }
+          }
+          // Placeholders go last, so a failed delete keeps the folder visible.
+          await prisma.attachments.deleteMany({
+            where: { id: { in: attachments.filter(isFolderPlaceholder).map(item => item.id) } }
+          });
+          return { success: true, message: 'Folder and its contents deleted successfully' };
         } catch (error) {
-          throw new Error(`Failed to delete file: ${error.message}`);
+          throw new Error(`Failed to delete folder: ${error.message}`);
+        }
+      }
+
+      // Prisma ignores an undefined id and would pick an arbitrary file.
+      if (id == null) {
+        throw new Error('Attachment not found or you do not have permission to delete it');
+      }
+
+      const attachment = await prisma.attachments.findFirst({
+        where: {
+          id,
+          OR: [
+            {
+              note: {
+                accountId: Number(ctx.id)
+              }
+            },
+            {
+              accountId: Number(ctx.id)
+            }
+          ]
         }
       });
+
+      if (!attachment) {
+        throw new Error('Attachment not found or you do not have permission to delete it');
+      }
+
+      try {
+        if (isFolderPlaceholder(attachment)) {
+          await prisma.attachments.delete({ where: { id: attachment.id } });
+        } else {
+          await FileService.deleteFile(attachment.path);
+        }
+        return {
+          success: true,
+          message: 'File deleted successfully'
+        };
+      } catch (error) {
+        throw new Error(`Failed to delete file: ${error.message}`);
+      }
     }),
     deleteMany: authProcedure
     .input(z.object({
