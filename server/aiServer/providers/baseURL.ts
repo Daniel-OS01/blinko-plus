@@ -5,9 +5,9 @@ export function normalizeOllamaBaseURL(baseURL?: string | null): string | undefi
   return url.endsWith('/api') ? url : `${url}/api`;
 }
 
-/** The Anthropic SDK appends only /messages, so the base URL needs /v1. URLs that already contain it are kept. */
+/** The Anthropic SDK appends only /messages, so a bare host needs /v1. A URL with a path is a proxy the user chose, and is kept. */
 export function normalizeAnthropicBaseURL(baseURL?: string | null): string | undefined {
   const url = baseURL?.trim();
   if (!url) return undefined;
-  return /\/v1(\/|$)/.test(url) ? url : `${url.replace(/\/+$/, '')}/v1`;
+  return /^https?:\/\/[^/]+\/*$/i.test(url) ? `${url.replace(/\/+$/, '')}/v1` : url;
 }

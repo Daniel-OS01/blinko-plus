@@ -34,6 +34,8 @@ const anthropic: [string | undefined | null, string | undefined][] = [
   ['https://proxy.example.com/v1/', 'https://proxy.example.com/v1/'],
   ['https://proxy.example.com/v1/anthropic', 'https://proxy.example.com/v1/anthropic'],
   ['https://v1.example.com', 'https://v1.example.com/v1'],
+  ['https://proxy.example.com/anthropic', 'https://proxy.example.com/anthropic'],
+  ['http://proxy.example.com:8080/api/v2', 'http://proxy.example.com:8080/api/v2'],
 ];
 
 async function requestedUrl(run: () => Promise<unknown>) {

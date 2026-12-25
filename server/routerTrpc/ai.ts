@@ -4,6 +4,7 @@ import { AiService } from '@server/aiServer';
 import { prisma } from '../prisma';
 import { TRPCError } from '@trpc/server';
 import { CoreMessage } from '@mastra/core';
+import { normalizeOllamaBaseURL } from '@server/aiServer/providers/baseURL';
 import { AiModelFactory } from '@server/aiServer/aiModelFactory';
 import { RebuildEmbeddingJob } from '../jobs/rebuildEmbeddingJob';
 import { getAllPathTags } from '@server/lib/helper';
@@ -610,8 +611,8 @@ export const aiRouter = router({
       try {
         switch (provider.provider.toLowerCase()) {
           case 'ollama': {
-            const endpoint = provider.baseURL || 'http://127.0.0.1:11434';
-            const response = await proxiedFetch(`${endpoint}/api/tags`);
+            const endpoint = normalizeOllamaBaseURL(provider.baseURL) ?? 'http://127.0.0.1:11434/api';
+            const response = await proxiedFetch(`${endpoint}/tags`);
             const data = await response.json() as any;
             modelList = data.models?.map((model: any) => ({
               id: model.name,
