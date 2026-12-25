@@ -4,6 +4,7 @@ import { NotificationType } from "@shared/lib/prismaZodType";
 import { CreateNotification } from "../routerTrpc/notification";
 import { AiModelFactory } from "@server/aiServer/aiModelFactory";
 import { AiService } from "@server/aiServer";
+import { noteBatches } from "../lib/notePages";
 
 export const REBUILD_EMBEDDING_TASK_NAME = "rebuildEmbedding";
 const PROGRESS_CACHE_KEY = "rebuild-embedding-progress";
@@ -192,21 +193,19 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
         whereClause.id = { notIn: Array.from(processedIds) };
       }
 
-      const notes = await prisma.notes.findMany({
-        include: { attachments: true },
-        where: whereClause,
-        orderBy: { id: 'asc' }
-      });
+      const { _count: noteCount, _max } = await prisma.notes.aggregate({ where: whereClause, _count: true, _max: { id: true } });
 
       const total = currentProgress.isIncremental
-        ? (currentProgress.total || notes.length + processedIds.size)
-        : notes.length;
+        ? (currentProgress.total || noteCount + processedIds.size)
+        : noteCount;
       let current = currentProgress.current || processedIds.size;
 
       const BATCH_SIZE = 5;
-      console.log(`[${new Date().toISOString()}] start rebuild embedding, ${notes.length} notes`);
+      console.log(`[${new Date().toISOString()}] start rebuild embedding, ${noteCount} notes`);
 
-      for (let i = 0; i < notes.length; i += BATCH_SIZE) {
+      let lastNoteId: number | undefined;
+      for await (const noteBatch of noteBatches(whereClause, _max.id ?? 0, BATCH_SIZE)) {
+        lastNoteId = noteBatch[noteBatch.length - 1]!.id;
         if (this.forceStopFlag) {
           return await this.saveStoppedProgress(current, total, results, processedIds, failedIds, currentProgress);
         }
@@ -215,8 +214,6 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
         if (latestProgress && !latestProgress.isRunning) {
           return latestProgress;
         }
-
-        const noteBatch = notes.slice(i, i + BATCH_SIZE);
 
         for (const note of noteBatch) {
           if (this.forceStopFlag) {
@@ -301,7 +298,7 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
         processedNoteIds: Array.from(processedIds),
         failedNoteIds: Array.from(failedIds),
         skippedNoteIds: currentProgress.skippedNoteIds || [],
-        lastProcessedId: notes[notes.length - 1]?.id,
+        lastProcessedId: lastNoteId,
         retryCount: currentProgress.retryCount || 0,
         startTime: currentProgress.startTime || new Date().toISOString(),
         isIncremental: currentProgress.isIncremental || false
