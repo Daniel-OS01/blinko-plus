@@ -11,6 +11,24 @@ const getTagPath = async (tag: { name: string; parent: number }, accountId: numb
   return parentTag ? `${await getTagPath(parentTag, accountId)}/${tag.name}` : tag.name;
 };
 
+const moveUnusedTag = async (id: number, path: string, accountId: number) => {
+  const unused = await prisma.tag.findFirst({ where: { id, accountId, tagsToNote: { none: {} } } });
+  const names = path.split('/').filter(Boolean);
+  const name = names.pop();
+  if (!unused || !name) return;
+
+  let parent = 0;
+  for (const parentName of names) {
+    const where = { name: parentName, parent, accountId };
+    const parentTag = await prisma.tag.findFirst({ where }) ?? await prisma.tag.create({ data: where });
+    // A tag cannot move below itself.
+    if (parentTag.id === id) return;
+    parent = parentTag.id;
+  }
+  const existing = await prisma.tag.findFirst({ where: { name, parent, accountId } });
+  if (!existing) await prisma.tag.update({ where: { id, accountId }, data: { name, parent } });
+};
+
 export const tagRouter = router({
   list: authProcedure
     .meta({ openapi: { method: 'GET', path: '/v1/tags/list', summary: 'Get user tags', protect: true, tags: ['Tag'] } })
@@ -91,10 +109,9 @@ export const tagRouter = router({
         }
       }
 
-      await prisma.tag.updateMany({
-        where: { id, accountId: Number(ctx.id) },
-        data: { name: newName }
-      });
+      // Saving the notes moved their links to the new path and removed the old tag if nothing uses it.
+      // A tag that is still linked is part of a path in some text, so only an unused one is moved here.
+      await moveUnusedTag(id, newName, Number(ctx.id))
 
       return true
     }),
