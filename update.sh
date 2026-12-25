@@ -35,14 +35,17 @@ else
 fi
 
 # Back up the database as well: .blinko holds files only, notes live in PostgreSQL
-if [ "$(docker ps -q -f name=$postgres_container)" ]; then
+if [ "$(docker ps -q -f "name=^/$postgres_container\$" -f status=running)" ]; then
   if ! docker exec "$postgres_container" pg_dump -U postgres postgres > "$backup_dir/database.sql"; then
     echo -e "${RED}Failed to back up the database. Nothing was changed.${NC}"
     exit 1
   fi
   echo -e "${GREEN}✅ Database backed up to: $backup_dir/database.sql${NC}"
+elif [ "$(docker ps -aq -f "name=^/$postgres_container\$")" ]; then
+  echo -e "${RED}Container $postgres_container exists but is not running, so the database cannot be backed up. Start it and try again. Nothing was changed.${NC}"
+  exit 1
 else
-  echo -e "${YELLOW}Container $postgres_container is not running. Back up an external database yourself.${NC}"
+  echo -e "${YELLOW}There is no container named $postgres_container. Back up an external database yourself.${NC}"
 fi
 
 # Step 2: Pull the new image before touching the running container
