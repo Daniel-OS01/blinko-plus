@@ -61,6 +61,8 @@ interface OfflineNote extends Omit<Note, 'id' | 'references' | 'attachments'> {
   id: number;
   isOffline: boolean;
   pendingSync: boolean;
+  /** Account that wrote the note. The stored queue is shared by every account on this browser. */
+  owner?: string;
   references: { toNoteId: number }[];
 }
 
@@ -126,7 +128,7 @@ export class BlinkoStore implements Store {
   offlineNoteStorage = new StorageListState<OfflineNote>({ key: 'offlineNotes' });
 
   get offlineNotes(): OfflineNote[] {
-    return this.offlineNoteStorage.list;
+    return this.offlineNoteStorage.list.filter(note => String(note.owner) === String(RootStore.Get(UserStore).id));
   }
 
   get isOnline(): boolean {
@@ -137,11 +139,16 @@ export class BlinkoStore implements Store {
     this.offlineNoteStorage.push(note);
   }
 
-  private removeOfflineNote(id: number) {
-    const index = this.offlineNoteStorage.list?.findIndex(note => note.id === id);
-    if (index !== -1) {
-      this.offlineNoteStorage.remove(index);
-    }
+  private removeOfflineNote(id: number, owner?: string) {
+    this.offlineNoteStorage.removeByFind(note => note.id === id && note.owner === owner);
+  }
+
+  // Notes queued before owners were recorded go to the account that is signed in.
+  private claimOfflineNotes() {
+    const owner = this.autosaves.owner();
+    const { list } = this.offlineNoteStorage;
+    if (!owner || !list.some(note => !note.owner)) return;
+    this.offlineNoteStorage.save(list.map(note => note.owner ? note : { ...note, owner }));
   }
 
   private async getFilteredNotes(params: {
@@ -255,6 +262,7 @@ export class BlinkoStore implements Store {
           updatedAt: now,
           isOffline: true,
           pendingSync: true,
+          owner: this.autosaves.owner(),
           tags: [],
           metadata: metadata || {}
         };
@@ -323,12 +331,13 @@ export class BlinkoStore implements Store {
   private async flushOfflineNotes() {
     let synced = false;
 
+    const account = this.autosaves.owner();
     const offlineNotes = [...this.offlineNotes];
     for (const note of offlineNotes) {
-      if (!this.isOnline) break;
+      if (!this.isOnline || this.autosaves.owner() !== account) break;
       if (note.pendingSync) {
         try {
-          const { id, isOffline, pendingSync, references, ...noteData } = note;
+          const { id, isOffline, pendingSync, owner, references, ...noteData } = note;
           const onlineNote: UpsertNoteParams = {
             ...noteData,
             references: references.map(ref => ref.toNoteId),
@@ -338,7 +347,7 @@ export class BlinkoStore implements Store {
           const result = await this.upsertNote.call(onlineNote);
           // A skipped or failed upsert returns undefined. Keep that draft for retry.
           if (result) {
-            this.removeOfflineNote(id);
+            this.removeOfflineNote(id, owner);
             synced = true;
           }
         } catch (error) {
@@ -637,6 +646,7 @@ export class BlinkoStore implements Store {
   // Composer drafts are shared browser state, so they never outlive the account that typed them.
   private switchAccount(account: string) {
     this.clear()
+    this.claimOfflineNotes()
     const draft = account ? this.autosaves.draft() : undefined
     if (!draft) return
     this.noteContent = draft.content
@@ -753,6 +763,8 @@ export class BlinkoStore implements Store {
       this.clear()
     })
     reaction(() => this.autosaves.owner(), account => this.switchAccount(account))
+    // The reaction does not fire for an account that is already signed in at startup.
+    this.claimOfflineNotes()
   }
 
   removeCreateAttachments(file: { name: string, }) {
