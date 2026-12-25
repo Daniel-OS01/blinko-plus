@@ -8,6 +8,7 @@ import { compression } from '../../../lib/compression';
 
 const body = 'a'.repeat(5000);
 let release: () => void;
+let sentAfterWrite = false;
 let server: http.Server;
 const dir = fs.mkdtempSync(path.join(import.meta.dir, 'tmp-'));
 
@@ -24,6 +25,8 @@ beforeAll(async () => {
   });
   app.get('/sse', (_req, res) => { res.setHeader('Content-Type', 'text/event-stream'); res.end(body); });
   app.get('/api/file/a.txt', (_req, res) => { res.type('text').send(body); });
+  app.get('/no-transform', (_req, res) => { res.set('Cache-Control', 'public, no-transform'); res.type('text').send(body); });
+  app.get('/late-error', (_req, res) => { res.type('text'); res.write(body); sentAfterWrite = res.headersSent; res.end(); });
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
 });
@@ -53,7 +56,7 @@ test('range, event stream and file route replies stay as they are', async () => 
   expect(range.statusCode).toBe(206);
   expect(range.headers['content-encoding']).toBeUndefined();
   expect((await read(range)).length).toBe(10);
-  for (const url of ['/sse', '/api/file/a.txt']) {
+  for (const url of ['/sse', '/api/file/a.txt', '/no-transform']) {
     const res = await get(url);
     expect(res.headers['content-encoding']).toBeUndefined();
     expect((await read(res)).toString()).toBe(body);
@@ -71,4 +74,9 @@ test('a streamed reply arrives before it has ended', async () => {
   release();
   await done;
   expect(chunks.join('')).toBe('firstsecond');
+});
+
+test('after the first write an error handler can see that the reply has started', async () => {
+  expect(zlib.gunzipSync(await read(await get('/late-error'))).toString()).toBe(body);
+  expect(sentAfterWrite).toBe(true);
 });

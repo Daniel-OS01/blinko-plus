@@ -9,3 +9,12 @@ test('counts are read only for the listed notes and keep the response shape', as
   expect(groupBy.mock.calls[0]![0].where).toEqual({ noteId: { in: [1, 2] } });
   expect(result.map((n) => n._count)).toEqual([{ comments: 2, histories: 3 }, { comments: 0, histories: 0 }]);
 });
+
+test('a very long list stays under the query parameter limit', async () => {
+  groupBy.mockClear();
+  const notes = Array.from({ length: 40000 }, (_, id) => ({ id, comments: [] }));
+  expect(await withNoteCounts(notes)).toHaveLength(40000);
+  const sizes = groupBy.mock.calls.map(([args]) => args.where.noteId.in.length);
+  expect(Math.max(...sizes)).toBeLessThan(32767);
+  expect(sizes.reduce((sum, size) => sum + size, 0)).toBe(40000);
+});

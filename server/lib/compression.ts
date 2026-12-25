@@ -27,6 +27,7 @@ export function compression(req: Request, res: Response, next: NextFunction) {
       res.headersSent ||
       res.statusCode !== 200 ||
       res.getHeader('Content-Encoding') ||
+      /no-transform/i.test(String(res.getHeader('Cache-Control') ?? '')) ||
       !COMPRESSIBLE.test(String(res.getHeader('Content-Type') ?? '')) ||
       (length !== undefined && Number(length) < 1024)
     ) return;
@@ -42,8 +43,11 @@ export function compression(req: Request, res: Response, next: NextFunction) {
       }
     });
     stream.on('end', () => end());
+    stream.on('error', () => res.destroy());
     res.once('close', () => stream.destroy());
     gzip = stream;
+    // Gzip answers later, but from here on headersSent must be true: an error handler checks it before replying again.
+    res.flushHeaders();
   };
 
   res.write = ((chunk: any, ...args: any[]) => {
