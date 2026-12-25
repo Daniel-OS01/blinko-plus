@@ -42,6 +42,7 @@ const prisma: any = {
   tagsToNote: { findMany: () => Promise.resolve([]) },
   tag: { deleteMany: () => Promise.resolve({}) },
   $queryRaw: () => Promise.resolve([]),
+  $executeRaw: () => Promise.resolve(0),
   $transaction: (run: any) => run(prisma),
 };
 mock.module('../../../prisma', () => ({ prisma }));

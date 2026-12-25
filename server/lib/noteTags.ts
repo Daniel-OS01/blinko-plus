@@ -8,6 +8,10 @@ import { prisma } from '../prisma';
 export const lockNote = (tx: Prisma.TransactionClient, noteId: number) =>
   tx.$queryRaw`SELECT id FROM notes WHERE id = ${noteId} FOR UPDATE`;
 
+/** Notes of one account share its tags. Without this, one save can delete or duplicate a tag another is linking. */
+const lockTags = (tx: Prisma.TransactionClient, ownerId: number | null) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('blinko-tags'), ${ownerId ?? 0}::int)`;
+
 /**
  * Makes the tags of a note match the hashtags in its content.
  * Tags belong to the note owner, not to the editor. The note is locked and read here,
@@ -17,8 +21,10 @@ export async function syncNoteTags(noteId: number) {
   await prisma.$transaction(async (tx) => {
     await lockNote(tx, noteId);
     const note = await tx.notes.findUnique({ where: { id: noteId }, select: { content: true, accountId: true } });
-    if (note) await syncTags(tx, noteId, note.accountId, note.content);
-  });
+    if (!note) return;
+    await lockTags(tx, note.accountId);
+    await syncTags(tx, noteId, note.accountId, note.content);
+  }, { maxWait: 10_000, timeout: 20_000 });
 }
 
 async function syncTags(tx: Prisma.TransactionClient, noteId: number, ownerId: number | null, content: string) {
