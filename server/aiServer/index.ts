@@ -45,20 +45,23 @@ export class AiService {
     await VectorStore.truncateIndex({ indexName: 'blinko' });
   }
 
+  static async isExcludedFromEmbedding(content: string): Promise<boolean> {
+    const { excludeEmbeddingTagId } = await AiModelFactory.globalConfig();
+    if (!excludeEmbeddingTagId) return false;
+    const tag = await prisma.tag.findUnique({ where: { id: excludeEmbeddingTagId } });
+    if (!tag || !content.includes(tag.name)) return false;
+    console.warn('this note is not allowed to be embedded:', tag.name);
+    return true;
+  }
+
   static async embeddingUpsert({ id, content, type, createTime, updatedAt }: { id: number; content: string; type: 'update' | 'insert'; createTime: Date; updatedAt?: Date }) {
     try {
       const { VectorStore, Embeddings } = await AiModelFactory.GetProvider();
       if (!Embeddings) {
         throw new Error("No embeddings model config")
       }
-      const config = await AiModelFactory.globalConfig();
-
-      if (config.excludeEmbeddingTagId) {
-        const tag = await prisma.tag.findUnique({ where: { id: config.excludeEmbeddingTagId } });
-        if (tag && content.includes(tag.name)) {
-          console.warn('this note is not allowed to be embedded:', tag.name);
-          return { ok: false, msg: 'tag is not allowed to be embedded' };
-        }
+      if (await AiService.isExcludedFromEmbedding(content)) {
+        return { ok: false, msg: 'tag is not allowed to be embedded' };
       }
 
       const note = await prisma.notes.findUnique({
@@ -112,6 +115,11 @@ export class AiService {
         const error = unsupportedFileMessage(filePath);
         console.warn('skip attachment embedding:', error);
         return { ok: false, skipped: true, error };
+      }
+
+      const owner = await prisma.notes.findUnique({ where: { id }, select: { content: true } });
+      if (await AiService.isExcludedFromEmbedding(owner?.content ?? '')) {
+        return { ok: false, skipped: true, error: 'tag is not allowed to be embedded' };
       }
 
       const fileResult = await FileService.getFile(filePath);

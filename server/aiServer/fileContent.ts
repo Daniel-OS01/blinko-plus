@@ -20,7 +20,8 @@ const TEXT_EXTENSIONS = new Set([
 function createLoader(filePath: string): BaseDocumentLoader | null {
   const extension = path.extname(filePath).toLowerCase();
   if (extension === '.pdf') return new PDFLoader(filePath);
-  if (extension === '.docx' || extension === '.doc') return new DocxLoader(filePath);
+  // mammoth cannot read the older .doc format, so it falls through to Unstructured
+  if (extension === '.docx') return new DocxLoader(filePath);
   if (extension === '.csv') return new CSVLoader(filePath);
   if (TEXT_EXTENSIONS.has(extension)) return new TextLoader(filePath);
 

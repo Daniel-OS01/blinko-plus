@@ -2,16 +2,25 @@ import { describe, test, expect, mock, beforeEach, afterAll } from 'bun:test';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import AdmZip from 'adm-zip';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'blinko-attachment-'));
 const getFile = mock(async (filePath: string) => ({ path: path.join(dir, path.basename(filePath)), isTemporary: false }));
 const upsert = mock(async (_args: any) => {});
+const note = { metadata: {}, content: 'plain' };
+let excludeEmbeddingTagId: number | null = null;
 
 mock.module('../../../prisma', () => ({
-  prisma: { notes: { findUnique: async () => ({ metadata: {} }), update: async () => ({}) } },
+  prisma: {
+    notes: { findUnique: async () => note, update: async () => ({}) },
+    tag: { findUnique: async () => ({ name: 'private' }) },
+  },
 }));
 mock.module('../../../aiServer/aiModelFactory', () => ({
-  AiModelFactory: { GetProvider: async () => ({ VectorStore: { upsert }, Embeddings: {} }) },
+  AiModelFactory: {
+    GetProvider: async () => ({ VectorStore: { upsert }, Embeddings: {} }),
+    globalConfig: async () => ({ excludeEmbeddingTagId }),
+  },
 }));
 mock.module('../../../lib/files', () => ({ FileService: { getFile } }));
 mock.module('../../../routerTrpc/notification', () => ({ CreateNotification: async () => {} }));
@@ -31,6 +40,15 @@ async function write(name: string, content: string) {
   const file = path.join(dir, name);
   await fs.writeFile(file, content);
   return file;
+}
+/** Smallest real .docx: a zip holding the content types, the root relation and one paragraph. */
+function hebrewDocx() {
+  const zip = new AdmZip();
+  const add = (name: string, xml: string) => zip.addFile(name, Buffer.from(xml, 'utf8'));
+  add('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  add('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  add('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>שלום עולם</w:t></w:r></w:p></w:body></w:document>');
+  return zip.toBuffer();
 }
 function restore(name: string, value?: string) {
   if (value === undefined) delete process.env[name];
@@ -88,6 +106,34 @@ describe('without an Unstructured service', () => {
     await write('indexed.md', 'local text');
     expect(await AiService.embeddingInsertAttachments({ id: 1, filePath: '/api/file/indexed.md' })).toEqual({ ok: true });
     expect(upsert.mock.calls[0][0].metadata[0].text).toBe('local text');
+  });
+
+  test('a .doc file is not handed to the docx reader', async () => {
+    const result = await AiService.embeddingInsertAttachments({ id: 1, filePath: '/api/file/old.doc' });
+    expect(result).toMatchObject({ ok: false, skipped: true });
+    expect(getFile).not.toHaveBeenCalled();
+  });
+
+  test('a Hebrew .docx is read locally', async () => {
+    const file = path.join(dir, 'letter.docx');
+    await fs.writeFile(file, hebrewDocx());
+    expect(await AiService.loadFileContent(file)).toContain('שלום עולם');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('attachments of a note with the excluded tag are not embedded', async () => {
+    await write('excluded.md', 'secret');
+    excludeEmbeddingTagId = 5;
+    note.content = 'diary #private';
+    try {
+      const result = await AiService.embeddingInsertAttachments({ id: 1, filePath: '/api/file/excluded.md' });
+      expect(result).toMatchObject({ ok: false, skipped: true });
+      expect(getFile).not.toHaveBeenCalled();
+      expect(upsert).not.toHaveBeenCalled();
+    } finally {
+      excludeEmbeddingTagId = null;
+      note.content = 'plain';
+    }
   });
 });
 
