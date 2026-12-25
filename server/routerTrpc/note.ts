@@ -5,7 +5,6 @@ import { withAttachmentShareLinks } from '../lib/attachmentShare';
 import { prepareAttachmentBindings, bindPreparedAttachments } from '../lib/attachmentBinding';
 
 import { z } from 'zod';
-import { TRPCError } from '@trpc/server';
 import { prisma } from '../prisma';
 import { Prisma } from '@prisma/client';
 import { _ } from '@shared/lib/lodash';
