@@ -12,6 +12,7 @@ for (const suite of [
   "file-storage",
   "import-access",
   "embedding-access",
+  "internal-shares",
   "oauth-callback",
   "pending-two-factor",
   "authorization",
