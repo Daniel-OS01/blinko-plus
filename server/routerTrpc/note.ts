@@ -1,5 +1,6 @@
 import { isRestrictedToken } from '../lib/tokenScope';
 import { TRPCError } from '@trpc/server';
+import { withNoteCounts } from '../lib/noteCounts';
 import { withAttachmentShareLinks } from '../lib/attachmentShare';
 import { prepareAttachmentBindings, bindPreparedAttachments } from '../lib/attachmentBinding';
 
@@ -248,17 +249,11 @@ export const noteRouter = router({
               },
             },
           },
-          _count: {
-            select: {
-              comments: true,
-              histories: true,
-            },
-          },
           internalShares: true,
         },
       });
 
-      return notes.map((note) => ({
+      return (await withNoteCounts(notes)).map((note) => ({
         ...note,
         isInternalShared: note.internalShares.length > 0,
         canEdit: note.accountId === Number(ctx.id) || note.internalShares.some(share => share.accountId === Number(ctx.id) && share.canEdit),
@@ -1827,8 +1822,6 @@ export async function deleteNotes(ids: number[], ctx: Context) {
           where: { id: { in: note.attachments.map((i) => i.id) } },
         });
       }
-
-      AiModelFactory.queryAndDeleteVectorById(note.id);
     }
   };
 
@@ -1836,5 +1829,7 @@ export async function deleteNotes(ids: number[], ctx: Context) {
   await prisma.comments.deleteMany({ where: { noteId: { in: ids } } });
   await prisma.notes.deleteMany({ where: { id: { in: ids }, accountId: Number(ctx.id) } });
   await prisma.noteHistory.deleteMany({ where: { noteId: { in: ids }, accountId: Number(ctx.id) } });
+  // After the rows are gone, so indexing that is still running finds no note to add.
+  for (const note of notes) void AiService.embeddingDelete({ id: note.id });
   return { ok: true };
 }

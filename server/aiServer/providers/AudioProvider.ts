@@ -19,25 +19,12 @@ export class AudioProvider extends BaseProvider {
     await this.initializeFetch();
 
     switch (config.provider.toLowerCase()) {
-      case 'openai':
-        if (config.apiKey) {
-          const openAIVoice = new OpenAIVoice({
-            speechModel: {
-              apiKey: config.apiKey,
-            },
-            listeningModel: {
-              name: config.modelKey as any || "whisper-1",
-              apiKey: config.apiKey,
-            },
-          });
-          return openAIVoice as unknown as MastraVoice
-        }
-        return null
       case 'azureopenai':
         return null;
       case 'azure':
         // TODO: Implement Azure OpenAI audio support
         return null;
+      case 'openai':
       case 'custom':
       default:
         if (config.apiKey) {

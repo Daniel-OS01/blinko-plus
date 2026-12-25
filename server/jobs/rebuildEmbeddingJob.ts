@@ -4,6 +4,7 @@ import { NotificationType } from "@shared/lib/prismaZodType";
 import { CreateNotification } from "../routerTrpc/notification";
 import { AiModelFactory } from "@server/aiServer/aiModelFactory";
 import { AiService } from "@server/aiServer";
+import { noteBatches } from "../lib/notePages";
 
 export const REBUILD_EMBEDDING_TASK_NAME = "rebuildEmbedding";
 const PROGRESS_CACHE_KEY = "rebuild-embedding-progress";
@@ -31,6 +32,15 @@ export interface RebuildProgress {
   retryCount: number;
   startTime: string;
   isIncremental: boolean;
+}
+
+/** Stored paths are usually URL encoded. A name with a bare % is shown as it is. */
+function readablePath(filePath: string) {
+  try {
+    return decodeURIComponent(filePath);
+  } catch {
+    return filePath;
+  }
 }
 
 export class RebuildEmbeddingJob extends BaseScheduleJob {
@@ -192,21 +202,19 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
         whereClause.id = { notIn: Array.from(processedIds) };
       }
 
-      const notes = await prisma.notes.findMany({
-        include: { attachments: true },
-        where: whereClause,
-        orderBy: { id: 'asc' }
-      });
+      const { _count: noteCount, _max } = await prisma.notes.aggregate({ where: whereClause, _count: true, _max: { id: true } });
 
       const total = currentProgress.isIncremental
-        ? (currentProgress.total || notes.length + processedIds.size)
-        : notes.length;
+        ? (currentProgress.total || noteCount + processedIds.size)
+        : noteCount;
       let current = currentProgress.current || processedIds.size;
 
       const BATCH_SIZE = 5;
-      console.log(`[${new Date().toISOString()}] start rebuild embedding, ${notes.length} notes`);
+      console.log(`[${new Date().toISOString()}] start rebuild embedding, ${noteCount} notes`);
 
-      for (let i = 0; i < notes.length; i += BATCH_SIZE) {
+      let lastNoteId: number | undefined;
+      for await (const noteBatch of noteBatches(whereClause, _max.id ?? 0, BATCH_SIZE)) {
+        lastNoteId = noteBatch[noteBatch.length - 1]!.id;
         if (this.forceStopFlag) {
           return await this.saveStoppedProgress(current, total, results, processedIds, failedIds, currentProgress);
         }
@@ -215,8 +223,6 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
         if (latestProgress && !latestProgress.isRunning) {
           return latestProgress;
         }
-
-        const noteBatch = notes.slice(i, i + BATCH_SIZE);
 
         for (const note of noteBatch) {
           if (this.forceStopFlag) {
@@ -229,15 +235,20 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
 
           try {
             let noteProcessed = false;
+            let hasFailure = false;
+            let hasSkipped = false;
 
             if (note?.content && note.content.trim() !== '') {
               const result = await this.processNoteWithRetry(note, 3);
               if (result.success) {
                 results.push({ type: 'success', content: note?.content.slice(0, 30) ?? '', timestamp: new Date().toISOString() });
                 noteProcessed = true;
+              } else if (result.skipped) {
+                results.push({ type: 'skip', content: note?.content.slice(0, 30) ?? '', error: result.error, timestamp: new Date().toISOString() });
+                hasSkipped = true;
               } else {
                 results.push({ type: 'error', content: note?.content.slice(0, 30) ?? '', error: result.error, timestamp: new Date().toISOString() });
-                failedIds.add(note.id);
+                hasFailure = true;
               }
             }
 
@@ -251,21 +262,30 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
 
                 if (isImage(attachment?.path)) {
                   results.push({ type: 'skip', content: attachment?.path, error: 'image is not supported', timestamp: new Date().toISOString() });
+                  hasSkipped = true;
                   continue;
                 }
 
                 const attachmentResult = await this.processAttachmentWithRetry(note, attachment, 3);
                 if (attachmentResult.success) {
-                  results.push({ type: 'success', content: decodeURIComponent(attachment?.path), timestamp: new Date().toISOString() });
+                  results.push({ type: 'success', content: readablePath(attachment.path), timestamp: new Date().toISOString() });
                   noteProcessed = true;
+                } else if (attachmentResult.skipped) {
+                  results.push({ type: 'skip', content: attachment?.path, error: attachmentResult.error, timestamp: new Date().toISOString() });
+                  hasSkipped = true;
                 } else {
-                  results.push({ type: 'error', content: decodeURIComponent(attachment?.path), error: attachmentResult.error, timestamp: new Date().toISOString() });
+                  hasFailure = true;
+                  results.push({ type: 'error', content: readablePath(attachment.path), error: attachmentResult.error, timestamp: new Date().toISOString() });
                 }
               }
             }
 
-            if (noteProcessed) {
+            // One failed part keeps the note open for a retry. Parts skipped on purpose do not.
+            if (hasFailure) {
+              failedIds.add(note.id);
+            } else if (noteProcessed || hasSkipped) {
               processedIds.add(note.id);
+              failedIds.delete(note.id);
               current++;
             }
 
@@ -288,6 +308,7 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
 
           } catch (error: any) {
             console.error(`[${new Date().toISOString()}] error processing note ${note.id}:`, error);
+            failedIds.add(note.id);
             results.push({ type: 'error', content: note.content.slice(0, 30), error: error?.toString(), timestamp: new Date().toISOString() });
           }
         }
@@ -301,7 +322,7 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
         processedNoteIds: Array.from(processedIds),
         failedNoteIds: Array.from(failedIds),
         skippedNoteIds: currentProgress.skippedNoteIds || [],
-        lastProcessedId: notes[notes.length - 1]?.id,
+        lastProcessedId: lastNoteId,
         retryCount: currentProgress.retryCount || 0,
         startTime: currentProgress.startTime || new Date().toISOString(),
         isIncremental: currentProgress.isIncremental || false
@@ -354,10 +375,10 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
     return stoppedProgress;
   }
 
-  private static async processNoteWithRetry(note: any, maxRetries: number): Promise<{ success: boolean; error?: string }> {
+  private static async processNoteWithRetry(note: any, maxRetries: number): Promise<{ success: boolean; skipped?: boolean; error?: string }> {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const { ok, error } = await AiService.embeddingUpsert({
+        const { ok, skipped, error } = await AiService.embeddingUpsert({
           createTime: note.createdAt,
           updatedAt: note.updatedAt,
           id: note.id,
@@ -366,6 +387,7 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
         });
 
         if (ok) return { success: true };
+        if (skipped) return { success: false, skipped: true, error: error?.toString() };
         if (attempt === maxRetries) return { success: false, error: error?.toString() || 'Unknown error' };
         console.warn(`Attempt ${attempt} failed for note ${note.id}, retrying...`);
         await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
@@ -378,16 +400,17 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
     return { success: false, error: 'Max retries exceeded' };
   }
 
-  private static async processAttachmentWithRetry(note: any, attachment: any, maxRetries: number): Promise<{ success: boolean; error?: string }> {
+  private static async processAttachmentWithRetry(note: any, attachment: any, maxRetries: number): Promise<{ success: boolean; skipped?: boolean; error?: string }> {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const { ok, error } = await AiService.embeddingInsertAttachments({
+        const { ok, skipped, error } = await AiService.embeddingInsertAttachments({
           id: note.id,
           updatedAt: note.updatedAt,
           filePath: attachment?.path
         });
 
         if (ok) return { success: true };
+        if (skipped) return { success: false, skipped: true, error: error?.toString() };
         if (attempt === maxRetries) return { success: false, error: error?.toString() || 'Unknown error' };
         console.warn(`Attempt ${attempt} failed for attachment ${attachment.path}, retrying...`);
         await new Promise(resolve => setTimeout(resolve, 1000 * attempt));

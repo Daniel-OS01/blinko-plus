@@ -28,33 +28,25 @@ import { aiModels } from '@shared/index';
 import { MastraVoice } from '@mastra/core/voice';
 
 export class AiModelFactory {
-  static async queryAndDeleteVectorById(targetId: number) {
-    const { VectorStore } = await AiModelFactory.GetProvider();
+  /** Deletes the indexed chunks of a note: all of them, only those of its own text, or only those of one attachment.
+   *  Attachment chunks indexed by older versions carry no path, so those are matched by their text. */
+  static async queryAndDeleteVectorById(targetId: number, only?: 'text' | { filePath: string; texts: string[] }) {
     try {
-      const query = `
-          WITH target_record AS (
-            SELECT vector_id 
-            FROM 'blinko'
-            WHERE metadata->>'id' = ? 
-            LIMIT 1
-          )
-          DELETE FROM 'blinko'
-          WHERE vector_id IN (SELECT vector_id FROM target_record)
-          RETURNING *;`;
+      let filter = '';
+      const args: (string | number)[] = [targetId];
+      if (only === 'text') {
+        filter = " AND metadata->>'isAttachment' IS NULL";
+      } else if (only) {
+        filter = " AND (metadata->>'filePath' = ? OR (metadata->>'isAttachment' AND metadata->>'filePath' IS NULL AND metadata->>'text' IN (SELECT value FROM json_each(?))))";
+        args.push(only.filePath, JSON.stringify(only.texts));
+      }
+      const { VectorStore } = await AiModelFactory.GetProvider();
       //@ts-ignore
       const result = await VectorStore.turso.execute({
-        sql: query,
-        args: [targetId],
+        sql: `DELETE FROM 'blinko' WHERE metadata->>'id' = ?${filter}`,
+        args,
       });
-
-      if (result.rows.length === 0) {
-        throw new Error(`id  ${targetId} is not found`);
-      }
-
-      return {
-        success: true,
-        deletedData: result.rows[0],
-      };
+      return { success: true, deleted: Number(result.rowsAffected) };
     } catch (error) {
       return {
         success: false,

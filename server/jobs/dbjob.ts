@@ -48,7 +48,8 @@ export class DBJob extends BaseScheduleJob {
       const notes = await prisma.notes.findMany({
         select: {
           id: true,
-          account: true,
+          // What a restore reads. The API token of an account must not travel with a backup.
+          account: { select: { name: true, password: true, role: true } },
           content: true,
           ...backupNoteFields,
           attachments: true,

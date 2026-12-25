@@ -21,7 +21,7 @@ echo -e "${YELLOW}🔄 Backing up data from the container...${NC}"
 mkdir -p "$backup_dir"
 
 # Copy data from the container
-if [ "$(docker ps -q -f name=$container_name)" ]; then
+if [ "$(docker ps -aq -f "name=^/$container_name\$")" ]; then
   docker cp "${container_name}:/app/.blinko" "$backup_dir"
 
   if [ $? -ne 0 ]; then
@@ -67,16 +67,20 @@ fi
 # Step 3: Run the blinko-website container
 echo -e "${YELLOW}2. ⏳ Starting the blinko-website container...${NC}"
 
-# Check if the container is already running
-if [ "$(docker ps -q -f name=$container_name)" ]; then
-  echo -e "${YELLOW}Container $container_name is already running. Restarting...${NC}"
-  docker stop "$container_name"
+# Replace the old container. Files uploaded since the first copy are saved once it has stopped.
+if [ "$(docker ps -aq -f "name=^/$container_name\$")" ]; then
+  echo -e "${YELLOW}Replacing container $container_name...${NC}"
+  if ! docker stop "$container_name" || ! docker cp "${container_name}:/app/.blinko" "$backup_dir"; then
+    echo -e "${RED}Failed to save the latest files. Starting the old container again.${NC}"
+    docker start "$container_name"
+    exit 1
+  fi
   docker rm "$container_name"
 fi
 
 
-# Run the new container with the existing volume if found
-docker run -d \
+# Create the new container with the existing volume if found
+if ! docker create \
   --name blinko-website \
   --network blinko-network \
   $docker_volume \
@@ -85,9 +89,20 @@ docker run -d \
   -e NEXTAUTH_SECRET=my_ultra_secure_nextauth_secret \
   -e DATABASE_URL=postgresql://postgres:mysecretpassword@blinko-postgres:5432/postgres \
   --restart always \
-  "$image_name"
+  "$image_name"; then
+  echo -e "${RED}Failed to create the container. A backup of the old one is in $backup_dir.${NC}"
+  exit 1
+fi
 
-if [ $? -ne 0 ]; then
+# Without a volume the files lived inside the removed container. Put them back.
+if [ -z "$docker_volume" ] && [ -d "$backup_dir/.blinko" ]; then
+  if ! docker cp "$backup_dir/.blinko/." "blinko-website:/app/.blinko"; then
+    echo -e "${RED}Failed to copy your files into the new container. They are in $backup_dir.${NC}"
+    exit 1
+  fi
+fi
+
+if ! docker start blinko-website; then
   echo -e "${RED}Failed to start Docker container. Please check your Docker setup.${NC}"
   exit 1
 fi

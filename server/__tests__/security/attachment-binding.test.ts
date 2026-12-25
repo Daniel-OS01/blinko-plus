@@ -52,6 +52,7 @@ const db: any = {
     },
   },
   noteHistory: {
+    groupBy: async () => [],
     findFirst: async () => history.at(-1) ?? null,
     create: async ({ data }: any) => { writes++; history.push(data); return data; },
   },
@@ -179,7 +180,7 @@ test("list and detail report caller edit access and detail hides other shares", 
   const detail = {
     type: 0, isArchived: false, isRecycle: false, isShare: false, isTop: false, isReviewed: false,
     sharePassword: '', createdAt: new Date(), updatedAt: new Date(), tags: [], attachments: [],
-    _count: { comments: 0, histories: 0 },
+    comments: [], _count: { comments: 0, histories: 0 },
   };
   notes.forEach(note => Object.assign(note, detail));
   shares.push({ noteId: 20, accountId: 1, canEdit: false }, { noteId: 20, accountId: 3, canEdit: true });
