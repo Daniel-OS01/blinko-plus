@@ -67,12 +67,15 @@ async function renameWithoutOverwrite(from: string, to: string) {
   }
 }
 
-/** S3 copies replace their target, so check it first. Any answer but "not found" refuses the copy. */
+/**
+ * S3 copies replace their target, so check it first. Without the ListBucket permission S3 answers
+ * 403 for a missing key, so 403 counts as free: the caller has already checked the database.
+ */
 async function assertS3KeyIsFree(client: S3Client, bucket: string, key: string) {
   try {
     await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
   } catch (error) {
-    if (error.$metadata?.httpStatusCode === 404) return;
+    if ([403, 404].includes(error.$metadata?.httpStatusCode)) return;
     throw error;
   }
   throw new Error(TARGET_EXISTS);
