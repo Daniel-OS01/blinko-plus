@@ -169,7 +169,7 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
       isSendLoading={blinko.upsertNote.loading.value}
       bottomSlot={
         isCreateMode ? <div className='text-xs text-ignore ml-2'>{t('drop-files')}</div> :
-          editNote?.createdAt ? <div className='text-xs text-desc'>{dayjs(editNote.createdAt).format("YYYY-MM-DD hh:mm:ss")}</div> : undefined
+          editNote?.createdAt ? <div className='text-xs text-desc'>{dayjs(editNote.createdAt).format("YYYY-MM-DD HH:mm:ss")}</div> : undefined
       }
       onSend={async ({ content, files, references, noteType, metadata }) => {
         // Mobile keyboards can still be composing when Send is tapped. The input callback

@@ -4,6 +4,7 @@ import { Icon } from '@/components/Common/Iconify/icons';
 import { useTranslation } from 'react-i18next';
 import { useState, useRef, useEffect } from 'react';
 import { Avatar } from '@heroui/react';
+import { scrollArrows } from '@/lib/scrollArrows';
 
 export type TabItem = {
   key: string;
@@ -36,8 +37,10 @@ export const ScrollableTabs = ({ items, selectedKey, onSelectionChange, color = 
     if (!tabList) return;
 
     const { scrollLeft, scrollWidth, clientWidth } = tabList as HTMLElement;
-    setShowLeftArrow(scrollLeft > 0);
-    setShowRightArrow(scrollLeft < scrollWidth - clientWidth - 10);
+    const rtl = getComputedStyle(tabList).direction === 'rtl';
+    const { left, right } = scrollArrows(scrollLeft, scrollWidth - clientWidth, rtl);
+    setShowLeftArrow(left);
+    setShowRightArrow(right);
   };
 
   useEffect(() => {
