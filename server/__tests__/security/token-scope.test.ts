@@ -19,7 +19,7 @@ const notes = {
   create: async ({ data }: any) => { created.push(data); return { ...data, id: 17 }; },
 };
 const db: any = {
-  accounts: { findFirst: async () => account, findMany: async () => [account], count: async () => 1 },
+  accounts: { findFirst: async () => account, findUnique: async () => account, findMany: async () => [account], count: async () => 1 },
   config: { findMany: async () => [], findFirst: async () => null },
   attachments: { findMany: async () => boundFiles, updateMany: async () => ({ count: 1 }) },
   notes,
