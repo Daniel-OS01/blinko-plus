@@ -38,9 +38,9 @@ const HighlightTags = observer(({ text, }: { text: any }) => {
         const word = splitHashtag(part);
         if (word && word.tag.match(helper.regex.isContainHashTag)) {
           const isShareMode = location.pathname.includes('share')
-          if (isShareMode) return <Fragment key={`${lineIndex}-${index}`}>{word.before}<span className={`w-fit select-none blinko-tag px-1 font-bold cursor-pointer hover:opacity-80 !transition-all`}>{word.tag}</span>{word.after + " "}</Fragment>
+          if (isShareMode) return <Fragment key={`${lineIndex}-${index}`}><span className={`w-fit select-none blinko-tag px-1 font-bold cursor-pointer hover:opacity-80 !transition-all`}>{word.tag}</span>{word.after + " "}</Fragment>
           return (
-            <Fragment key={`${lineIndex}-${index}`}>{word.before}<span
+            <Fragment key={`${lineIndex}-${index}`}><span
               className={`select-none blinko-tag px-1 font-bold cursor-pointer hover:opacity-80 !transition-all ${isShareMode ? 'pointer-events-none' : ''}`}
               onClick={async () => {
                 if (isShareMode) return;

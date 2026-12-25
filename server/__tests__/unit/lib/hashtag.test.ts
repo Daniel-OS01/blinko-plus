@@ -5,7 +5,9 @@ import { extractHashtags, splitHashtag } from '../../../../shared/lib/hashtag';
 const cases: [string, string[]][] = [
   ['#עבודה, אחרי', ['#עבודה']],
   ['#עבודה. אחרי', ['#עבודה']],
-  ['(#עבודה)', ['#עבודה']],
+  ['(#עבודה)', []],
+  ['See [#123](https://github.com/o/r/issues/123), white (#fff), `fill (#abc)`', []],
+  ['## Title {#anchor}', []],
   ['#עבודה!', ['#עבודה']],
   ['#עבודה:', ['#עבודה']],
   ['(ראו #עבודה).', ['#עבודה']],
@@ -30,8 +32,11 @@ describe('hashtag parsing', () => {
   });
 
   test('rendering keeps the punctuation outside the tag', () => {
-    expect(splitHashtag('(#עבודה),')).toEqual({ before: '(', tag: '#עבודה', after: '),' });
-    expect(splitHashtag('word#x')).toBeNull();
+    expect(splitHashtag('#עבודה),')).toEqual({ tag: '#עבודה', after: '),' });
+    for (const word of ['word#x', '(#עבודה)', '[#123](https://a.test/123)', '#a#b', '##x']) {
+      expect(splitHashtag(word)).toBeNull();
+      expect(extractHashtags(word)).toEqual([]);
+    }
   });
 
   test('saving notes and rendering use the shared parser', () => {
