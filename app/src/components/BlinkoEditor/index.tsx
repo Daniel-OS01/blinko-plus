@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import type { Snapshot } from '@/store/noteAutosave'
+import { applyLinkEdits, type LinkEdits, type Snapshot } from '@/store/noteAutosave'
 import { observer } from "mobx-react-lite"
 import Editor from "../Common/Editor"
+import type { Autosave } from "../Common/Editor/useAutosave"
 import { RootStore } from "@/store"
 import { BlinkoStore } from "@/store/blinkoStore"
 import dayjs from "@/lib/dayjs"
@@ -31,18 +32,51 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
   // Unmounting after sign out flushes the text once more. It must not reach the next account.
   const owner = useRef(blinko.autosaves.owner()).current
   const isOwner = () => blinko.autosaves.owner() === owner
-  const draft = useRef(isCreateMode ? blinko.autosaves.draft() : undefined).current
+  const draft = useRef(isCreateMode ? blinko.autosaves.draft() : editNote?.id ? blinko.autosaves.draft(editNote.id) : undefined).current
   const writer = useRef<ReturnType<typeof blinko.autosaves.open> | null>(null)
   const getWriter = () => {
     if (!isCreateMode && !editNote?.id) throw new Error(t('note-not-found'))
     return writer.current ??= blinko.autosaves.open(editNote?.id, base)
   }
   // Some lists return notes without their links. An empty list then means unknown, not removed.
-  const linksKnown = useRef(isCreateMode || !!editNote?.references)
-  const withKnownLinks = (snapshot: Snapshot): Snapshot => {
-    if (snapshot.references?.length) linksKnown.current = true
-    return linksKnown.current ? snapshot : { ...snapshot, references: undefined }
+  const storedLinks = draft?.references ?? editNote?.references?.map(i => i.toNoteId)
+  const linksKnown = useRef(isCreateMode || !!storedLinks)
+  const originReference = useRef(isCreateMode ? draft?.references : applyLinkEdits(storedLinks ?? [], draft?.linkEdits)).current
+  // Every link shown before the links were known. One that is gone again was removed.
+  const seenLinks = useRef(new Set([...draft?.linkEdits?.added ?? [], ...draft?.linkEdits?.removed ?? []])).current
+  const getLinkEdits = (shown: number[]): LinkEdits | undefined => {
+    shown.forEach(id => seenLinks.add(id))
+    return seenLinks.size ? { added: shown, removed: [...seenLinks].filter(id => !shown.includes(id)) } : undefined
   }
+  const showLinks = useRef<Parameters<NonNullable<Autosave['links']>>[0] | null>(null)
+  const loadingLinks = useRef(false)
+  const loadLinks = async () => {
+    if (linksKnown.current || loadingLinks.current || !showLinks.current || !editNote?.id) return
+    loadingLinks.current = true
+    try {
+      const links = await blinko.autosaves.links(editNote.id)
+      if (!isOwner()) return
+      showLinks.current(shown => applyLinkEdits(links, getLinkEdits(shown)))
+      linksKnown.current = true
+    } catch (error) {
+      // The save of a link change loads them again.
+      console.error(error)
+    } finally {
+      loadingLinks.current = false
+    }
+  }
+  const withKnownLinks = (snapshot: Snapshot): Snapshot => {
+    if (linksKnown.current) return snapshot
+    const linkEdits = getLinkEdits(snapshot.references ?? [])
+    if (linkEdits) void loadLinks()
+    return { ...snapshot, references: undefined, linkEdits }
+  }
+  // Files of a recovered edit that never reached the note.
+  const editFiles = useRef((() => {
+    const files = editNote?.attachments
+    const unsent = isCreateMode ? [] : (draft?.attachments ?? []).filter(file => !files?.some(i => i.path === file.path))
+    return unsent.length ? [...files ?? [], ...unsent] : undefined
+  })()).current
   const finish = () => {
     const current = writer.current
     if (!current) return
@@ -115,7 +149,7 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
           return []
         }
       } else {
-        return editNote?.attachments
+        return editFiles ?? editNote?.attachments
       }
     }
   }))
@@ -158,10 +192,14 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
         stage: (snapshot: Snapshot) => getWriter().stage(withKnownLinks(snapshot)),
         flush: () => { void writer.current?.flush() },
         finish,
+        links: show => {
+          showLinks.current = show
+          void loadLinks()
+        },
       }}
       mode={mode}
       originFiles={store.files}
-      originReference={!isCreateMode ? editNote?.references?.map(i => i.toNoteId) : draft?.references}
+      originReference={originReference}
       content={store.noteContent}
       onChange={v => {
         store.noteContent = v

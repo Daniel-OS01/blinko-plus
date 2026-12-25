@@ -7,6 +7,8 @@ export type Autosave = {
   stage(data: Snapshot): boolean;
   flush(): void;
   finish(): void;
+  // Shows links that arrive after the editor opened.
+  links?(show: (merge: (shown: number[]) => number[]) => void): void;
 };
 
 export function useAutosave(store: EditorStore, actions: Autosave | undefined,
@@ -17,6 +19,7 @@ export function useAutosave(store: EditorStore, actions: Autosave | undefined,
   const last = useRef(initial);
   const dirty = useRef(false);
   const safe = useRef(true);
+  const showingLinks = useRef(false);
 
   function capture(value?: string, force = false) {
     if (!latest.current) return;
@@ -39,6 +42,17 @@ export function useAutosave(store: EditorStore, actions: Autosave | undefined,
   }
 
   const enabled = !!actions;
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    latest.current?.links?.(merge => {
+      // Links that were already there are not a user change, so showing them starts no save.
+      showingLinks.current = true;
+      store.references = merge([...store.references]);
+      showingLinks.current = false;
+      if (store.references.length) store.noteListByIds.call({ ids: store.references });
+    });
+  }, [enabled, store]);
+
   useLayoutEffect(() => {
     if (!enabled) return;
     const flush = () => {
@@ -77,7 +91,7 @@ export function useAutosave(store: EditorStore, actions: Autosave | undefined,
       store.references, store.noteType, store.metadata,
       store.files.map(f => f.uploadPromise.value),
     ]), () => {
-      if (!store.sending && store.vditor === editor) capture(undefined, true);
+      if (!store.sending && !showingLinks.current && store.vditor === editor) capture(undefined, true);
     });
     return dispose;
   }, [enabled, editor, store]);

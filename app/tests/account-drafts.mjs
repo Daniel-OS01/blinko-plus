@@ -10,7 +10,7 @@ globalThis.localStorage = new Proxy({
 }, { ownKeys: () => [...storage.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
 globalThis.window = { location: { search: '' }, localStorage };
 
-const user = observable({ id: '1', isOnline: true, error() {}, success() {} });
+const user = observable({ id: '1', token: 'token', isOnline: true, error() {}, success() {} });
 const handlers = {};
 let online = false;
 let hold;
@@ -34,6 +34,7 @@ mock.module('../src/lib/blinkoEndpoint', () => ({ getBlinkoEndpoint: () => '', i
 mock.module('../src/components/Common/Editor', () => ({ default: () => null }));
 mock.module('../src/lib/trpc', () => ({ api: { notes: {
   list: { mutate: async () => [] },
+  detail: { mutate: async () => ({ content: 'בשרת', references: [] }) },
   upsert: { mutate: async data => {
     if (!online) throw Error('offline');
     await hold?.promise;
@@ -107,5 +108,72 @@ assert.equal(blinko.createContentStorage.value.content, 'טיוטה');
 assert.equal(blinko.noteContent, 'טיוטה');
 assert.ok(writes.every(note => note.account === '1'));
 blinko.autosaves.open().finish();
+
+// Drafts of the previous version live only in the shared storage, without a pending entry.
+const reset = id => { signOut(); storage.clear(); user.id = id; };
+const store = (key, value) => storage.set(key, JSON.stringify(value));
+const legacy = () => {
+  store('createModeNote', { content: 'ישנה' });
+  store('createModeAttachments', [file]);
+  store('editModeNotes', [{ id: 3, content: 'עריכה ישנה' }]);
+  store('editModeAttachments', [{ ...file, id: 3 }]);
+};
+const openEdit = () => {
+  blinko.curSelectedNote = { id: 3, content: 'בשרת', attachments: [], references: [] };
+  return BlinkoEditor({ mode: 'edit' }).props.children.props;
+};
+function assertLegacy() {
+  const composer = mount();
+  assert.equal(composer.content, 'ישנה');
+  assert.deepEqual(composer.originFiles.map(f => f.path), [file.path]);
+  const edit = openEdit();
+  assert.equal(edit.content, 'עריכה ישנה');
+  assert.deepEqual(edit.originFiles.map(f => f.path), [file.path]);
+}
+reset('1');
+legacy();
+signOut();
+user.id = '2';
+assertClean();
+user.id = '1';
+assertLegacy();
+
+// Started signed out: the next account with a token gets them, once.
+reset('');
+legacy();
+blinko = new BlinkoStore();
+handlers['user:signout']();
+user.token = null;
+user.id = '2';
+assertClean();
+user.token = 'token';
+assertLegacy();
+user.id = '1';
+assertClean();
+user.id = '2';
+assertLegacy();
+
+// The new note is saved once. The edit waits for review, because the note differs on the server.
+const before = writes.length;
+blinko.autosaves.resume();
+await Bun.sleep(5);
+assert.deepEqual(writes.slice(before).map(note => note.content), ['ישנה']);
+signOut();
+user.id = '2';
+assert.equal(mount().content, '');
+assert.equal(openEdit().content, 'עריכה ישנה');
+
+// A signed out start after an expired session does not hand a pending draft to someone else.
+reset('1');
+online = false;
+type(mount(), 'של הראשון');
+const kept = new Map(storage);
+signOut();
+for (const [key, value] of kept) storage.set(key, value);
+handlers['user:signout']();
+user.id = '2';
+assertClean();
+user.id = '1';
+assert.equal(mount().content, 'של הראשון');
 console.log('Drafts, files and links stay with their account and survive acknowledgements');
 process.exit(0);

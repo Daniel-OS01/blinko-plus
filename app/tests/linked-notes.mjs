@@ -9,8 +9,10 @@ globalThis.localStorage = {
 };
 globalThis.window = { location: { search: '' }, localStorage };
 
-const user = { id: '1', isOnline: true, error() {}, success() {} };
+const user = { id: '1', token: 'token', isOnline: true, error() {}, success() {} };
 const writes = [];
+const linked = [1, 2];
+let failLinks = false;
 let blinko;
 const RootStore = { Get: type => type.name === 'BlinkoStore' ? blinko : user, Local: fn => fn() };
 const react = await import('react');
@@ -28,7 +30,12 @@ mock.module('../src/lib/helper', () => ({ helper: {} }));
 mock.module('../src/lib/i18n', () => ({ default: { t: key => key } }));
 mock.module('../src/lib/blinkoEndpoint', () => ({ getBlinkoEndpoint: () => '', isTauriAndEndpointUndefined: () => false }));
 mock.module('../src/components/Common/Editor', () => ({ default: () => null }));
-mock.module('../src/lib/trpc', () => ({ api: { notes: { upsert: { mutate: async data => {
+mock.module('../src/lib/trpc', () => ({ api: { notes: {
+  detail: { mutate: async () => {
+    if (failLinks) throw Error('offline');
+    return { id: 7, content: 'טקסט', references: linked.map(toNoteId => ({ toNoteId })) };
+  } },
+  upsert: { mutate: async data => {
   writes.push(data);
   return { id: data.id ?? 70, updatedAt: new Date() };
 } } } } }));
@@ -62,8 +69,36 @@ const unknown = open(undefined);
 let sent = await save(unknown, 'א', []);
 assert.equal(sent.content, 'א');
 assert.equal(sent.references, undefined);
-assert.deepEqual((await save(unknown, 'א', [5])).references, [5]);
-assert.deepEqual((await save(unknown, 'א', [])).references, []);
+// Links added or removed before the old ones are shown change only themselves.
+assert.deepEqual((await save(unknown, 'א', [5])).references, [1, 2, 5]);
+assert.equal('linkEdits' in sent, false);
+assert.deepEqual((await save(unknown, 'א', [])).references, [1, 2]);
+
+// Loading shows the old links next to one added meanwhile, and from then on they can be removed.
+const loading = open(undefined);
+let shown = [];
+loading.autosave.links(merge => { shown = merge(shown); });
+shown = [6];
+await Bun.sleep(0);
+assert.deepEqual(shown, [1, 2, 6]);
+assert.deepEqual((await save(loading, 'א1', shown)).references, [1, 2, 6]);
+assert.deepEqual((await save(loading, 'א2', [2, 6])).references, [2, 6]);
+
+// While loading fails nothing with links is sent, and the added link waits, also across a new editor.
+failLinks = true;
+const failing = open(undefined);
+failing.autosave.links(merge => { shown = merge([]); });
+const count = writes.length;
+await save(failing, 'א3', [8]);
+assert.equal(writes.length, count);
+const reopened = open(undefined);
+assert.deepEqual(reopened.originReference, [8]);
+await blinko.upsertNote.call({ id: 9, content: 'other', refresh: false });
+blinko.autosaves.open(7).stage({ content: 'א4', type: 0, attachments: [] });
+failLinks = false;
+await blinko.autosaves.open(7).flush();
+assert.equal(writes.at(-1).content, 'א4');
+assert.deepEqual(writes.at(-1).references, [1, 2, 8]);
 
 const sending = open(undefined);
 await sending.onSend({ content: 'ב', files: [], references: [], noteType: 0 });

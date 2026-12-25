@@ -11,7 +11,7 @@ globalThis.localStorage = {
 };
 globalThis.window = { location: { search: '' }, localStorage };
 
-const user = observable({ id: '1', isOnline: false, error() {}, success() {} });
+const user = observable({ id: '1', token: 'token', isOnline: false, error() {}, success() {} });
 let hold;
 const writes = [];
 mock.module('react-router-dom', () => ({ useSearchParams: () => [new URLSearchParams()], useLocation: () => ({ pathname: '/' }) }));
@@ -25,7 +25,9 @@ mock.module('../src/lib/i18n', () => ({ default: { t: key => key } }));
 mock.module('../src/lib/blinkoEndpoint', () => ({ getBlinkoEndpoint: () => '', isTauriAndEndpointUndefined: () => false }));
 mock.module('../src/lib/trpc', () => ({ api: { notes: {
   list: { mutate: async () => [] },
-  upsert: { mutate: async data => {
+  upsert: { mutate: async (data, options) => {
+    // Batching reads the token later than the owner check.
+    assert.equal(options?.context?.skipBatch, true);
     writes.push({ account: user.id, data });
     await hold?.promise;
     return { id: 70 + writes.length };
@@ -79,7 +81,12 @@ assert.deepEqual(queued(), []);
 user.id = '';
 store.offlineNoteStorage.push(legacy(9, 'ללא בעלים'));
 assert.deepEqual(visible(), []);
+// A pending two factor code already sets the id, but proves nothing yet.
+user.token = null;
 user.id = '2';
+assert.deepEqual(visible(), []);
+assert.deepEqual(queued(), [[undefined, 'ללא בעלים']]);
+user.token = 'token';
 assert.deepEqual(visible(), ['ללא בעלים']);
 user.id = '1';
 assert.deepEqual(visible(), []);
