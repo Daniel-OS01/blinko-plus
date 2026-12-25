@@ -1445,6 +1445,8 @@ export const noteRouter = router({
         attachments: z.array(
           z.object({
             name: z.string(),
+            // Unique per file. Clients that only send a name still match by name.
+            path: z.string().optional(),
             sortOrder: z.number(),
           }),
         ),
@@ -1455,10 +1457,10 @@ export const noteRouter = router({
       const { attachments } = input;
 
       await Promise.all(
-        attachments.map(({ name, sortOrder }) =>
+        attachments.map(({ name, path, sortOrder }) =>
           prisma.attachments.updateMany({
             where: {
-              name,
+              ...(path ? { path } : { name }),
               note: {
                 accountId: Number(ctx.id),
               },
