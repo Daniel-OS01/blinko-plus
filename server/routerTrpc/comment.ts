@@ -50,6 +50,7 @@ async function getNestedComments(commentIds: number[]): Promise<any[]> {
   });
 
   for (const comment of comments as any[]) {
+    comment.guestIP = null; // stored for abuse handling, never shown to readers
     comment.replies = await getNestedComments([comment.id]);
   }
 
@@ -301,6 +302,7 @@ export const commentRouter = router({
 
       // Load nested replies recursively
       for (const comment of comments as any[]) {
+        comment.guestIP = null; // stored for abuse handling, never shown to readers
         comment.replies = await getNestedComments([comment.id]);
       }
 

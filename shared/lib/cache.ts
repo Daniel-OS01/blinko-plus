@@ -40,7 +40,7 @@ export class memoryCache {
   }
 
   async wrap<T extends (...args: any[]) => Promise<any>, U = ReturnType<T>>(key: string, fn: T, args: { ttl: number, alowStale?: boolean }): Promise<Awaited<U>> {
-    const data = this.get(key)
+    let data = this.get(key)
     if (data?.expiration && new Date(data.expiration) <= new Date()) {
       if (args?.alowStale) {
         fn().then((value) => {
@@ -52,9 +52,7 @@ export class memoryCache {
           console.error(err)
         })
       } else {
-        this.set(key, {
-          value: null,
-        })
+        data = undefined
       }
     }
     if (!data || !data.value) {
