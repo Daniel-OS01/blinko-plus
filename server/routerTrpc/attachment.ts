@@ -44,10 +44,37 @@ type Relocation = {
 };
 
 /**
+ * The user's rows in a folder: files of their notes, folder placeholders and
+ * uploads not attached to a note. Their uploads inside another account's note
+ * are left alone.
+ */
+async function findFolderAttachments(accountId: number, folder: string) {
+  const candidates = await prisma.attachments.findMany({
+    where: {
+      OR: [
+        { note: { accountId } },
+        { accountId, noteId: null }
+      ],
+      perfixPath: { startsWith: folder }
+    }
+  });
+  return candidates.filter(item => isInFolder(item.perfixPath, folder));
+}
+
+let lastRelocation: Promise<unknown> = Promise.resolve();
+
+/** One relocation at a time, so none acts on a target check another one has outdated. */
+function relocateAttachments(...args: Parameters<typeof relocate>) {
+  const result = lastRelocation.then(() => relocate(...args));
+  lastRelocation = result.catch(() => {});
+  return result;
+}
+
+/**
  * Move the files, then update all rows in one transaction. If anything fails,
  * the files already moved go back, so storage and database keep agreeing.
  */
-async function relocateAttachments(
+async function relocate(
   relocations: Relocation[],
   moveFile: (from: string, to: string) => Promise<void> = (from, to) => FileService.moveFile(from, to)
 ) {
@@ -58,7 +85,7 @@ async function relocateAttachments(
     }
   }
 
-  // A storage move silently overwrites its target, so refuse occupied targets.
+  // Refuse targets taken in the database before touching storage, which refuses existing files itself.
   const targets = [...new Set(moves.values())];
   const occupied = targets.length < moves.size ||
     (targets.length > 0 && (await prisma.attachments.findMany({ where: { path: { in: targets } } })).length > 0);
@@ -311,8 +338,13 @@ export const attachmentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const { id, newName, isFolder, oldFolderPath } = input;
 
-      if (!isFolder && (newName.includes('/') || newName.includes('\\'))) {
-        throw new Error('File names cannot contain path separators');
+      if (!(isFolder && oldFolderPath)) {
+        if (newName.includes('/') || newName.includes('\\')) {
+          throw new Error('File names cannot contain path separators');
+        }
+        if (['', '.', '..'].includes(newName.trim())) {
+          throw new Error('Invalid file name');
+        }
       }
 
       if (isFolder && oldFolderPath) {
@@ -320,24 +352,7 @@ export const attachmentsRouter = router({
           throw new Error('Invalid folder name');
         }
 
-        const candidates = await prisma.attachments.findMany({
-          where: {
-            OR: [
-              {
-                note: {
-                  accountId: Number(ctx.id)
-                },
-              },
-              {
-                accountId: Number(ctx.id)
-              }
-            ],
-            perfixPath: {
-              startsWith: oldFolderPath
-            }
-          }
-        });
-        const attachments = candidates.filter(item => isInFolder(item.perfixPath, oldFolderPath));
+        const attachments = await findFolderAttachments(Number(ctx.id), oldFolderPath);
 
         try {
           await relocateAttachments(attachments.map(attachment => {
@@ -442,27 +457,7 @@ export const attachmentsRouter = router({
       const { id, isFolder, folderPath } = input;
 
       if (isFolder && folderPath) {
-        const candidates = await prisma.attachments.findMany({
-          where: {
-            OR: [
-              {
-                note: {
-                  accountId: Number(ctx.id)
-                }
-              },
-              // Folder placeholders and uploads not attached to a note. The user's
-              // uploads inside another account's note are left alone.
-              {
-                accountId: Number(ctx.id),
-                noteId: null
-              }
-            ],
-            perfixPath: {
-              startsWith: folderPath
-            }
-          }
-        });
-        const attachments = candidates.filter(item => isInFolder(item.perfixPath, folderPath));
+        const attachments = await findFolderAttachments(Number(ctx.id), folderPath);
 
         if (attachments.length === 0) {
           return { success: true, message: 'Folder deleted successfully' };

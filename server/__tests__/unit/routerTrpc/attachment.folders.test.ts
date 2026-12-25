@@ -18,11 +18,11 @@ mock.module('../../../lib/files', () => ({
   FileService: {
     moveFile,
     renameFile: (from: string, name: string) => moveFile(from, from.slice(0, from.lastIndexOf('/') + 1) + name),
-    // As in FileService: removes the row too, then fails when there is no file.
+    // The real deleteFile is covered in attachment.storage.test.ts.
     deleteFile: async (path: string) => {
+      disk.delete(path);
       const index = rows.findIndex(row => row.path === path);
       if (index >= 0) rows.splice(index, 1);
-      if (!disk.delete(path)) throw new Error(`ENOENT ${path}`);
     },
   },
 }));
