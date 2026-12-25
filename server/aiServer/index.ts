@@ -3,12 +3,7 @@ import { prisma } from '../prisma';
 import { AiModelFactory } from './aiModelFactory';
 import { buildRagContext } from './ragContext';
 import { ProgressResult } from '@shared/lib/types';
-import { PDFLoader } from '@langchain/community/document_loaders/fs/pdf';
-import { DocxLoader } from '@langchain/community/document_loaders/fs/docx';
-import { CSVLoader } from '@langchain/community/document_loaders/fs/csv';
-import { TextLoader } from 'langchain/document_loaders/fs/text';
-import { UnstructuredLoader } from '@langchain/community/document_loaders/fs/unstructured';
-import { BaseDocumentLoader } from '@langchain/core/document_loaders/base';
+import { canLoadFileContent, loadFileContent, unsupportedFileMessage } from './fileContent';
 import { FileService } from '../lib/files';
 import { Context } from '../context';
 import { CreateNotification } from '../routerTrpc/notification';
@@ -40,34 +35,7 @@ export class AiService {
   static isImage = isImage;
   static isAudio = isAudio;
 
-  static async loadFileContent(filePath: string): Promise<string> {
-    try {
-      let loader: BaseDocumentLoader;
-      switch (true) {
-        case filePath.endsWith('.pdf'):
-          loader = new PDFLoader(filePath);
-          break;
-        case filePath.endsWith('.docx') || filePath.endsWith('.doc'):
-          loader = new DocxLoader(filePath);
-          break;
-        case filePath.endsWith('.txt'):
-          loader = new TextLoader(filePath);
-          break;
-        case filePath.endsWith('.csv'):
-          console.log('load csv');
-          loader = new CSVLoader(filePath);
-          break;
-        default:
-          loader = new UnstructuredLoader(filePath);
-      }
-      const docs = await loader.load();
-      return docs.map((doc) => doc.pageContent).join('\n');
-    } catch (error) {
-      console.error('File loading error:', error);
-      throw new Error(`can not load file: ${filePath}`);
-    }
-    return '';
-  }
+  static loadFileContent = loadFileContent;
 
   static async embeddingDeleteAll(id: number, VectorStore: LibSQLVector) {
     await VectorStore.truncateIndex({ indexName: 'blinko' });
@@ -140,6 +108,11 @@ export class AiService {
   //api/file/123.pdf
   static async embeddingInsertAttachments({ id, updatedAt, filePath }: { id: number; updatedAt?: Date; filePath: string }) {
     try {
+      if (!AiService.isImage(filePath) && !canLoadFileContent(filePath)) {
+        const error = unsupportedFileMessage(filePath);
+        console.warn('skip attachment embedding:', error);
+        return { ok: false, skipped: true, error };
+      }
 
       const fileResult = await FileService.getFile(filePath);
       let content: string;
