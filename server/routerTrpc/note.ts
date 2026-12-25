@@ -11,7 +11,7 @@ import { getGlobalConfig } from './config';
 import { FileService } from '../lib/files';
 import { appendToNote } from '../lib/appendToNote';
 import { recordNoteHistory } from '../lib/noteHistory';
-import { syncNoteTags } from '../lib/noteTags';
+import { lockNote, syncNoteTags } from '../lib/noteTags';
 import { AiService } from '@server/aiServer';
 import { SendWebhook } from '@server/lib/helper';
 import { Context } from '../context';
@@ -950,6 +950,7 @@ export const noteRouter = router({
 
       if (id) {
         const note = await prisma.$transaction(async (tx) => {
+          await lockNote(tx, id);
           const existingNote = await tx.notes.findUnique({
             where: { id },
             select: {
@@ -986,7 +987,7 @@ export const noteRouter = router({
           SendWebhook({ ...note, attachments }, isRecycle ? 'delete' : 'update', ctx);
           return note;
         }
-        await syncNoteTags({ noteId: note.id, ownerId: note.accountId, content });
+        await syncNoteTags(note.id);
 
         // handle references
         const oldReferences = await prisma.noteReference.findMany({ where: { fromNoteId: note.id } });
@@ -1040,7 +1041,7 @@ export const noteRouter = router({
             await bindPreparedAttachments(tx, preparedAttachments, Number(ctx.id), created.id);
             return created;
           });
-          await syncNoteTags({ noteId: note.id, ownerId: note.accountId, content: note.content });
+          await syncNoteTags(note.id);
           //add references
           if (references && references.length > 0) {
             await prisma.noteReference.createMany({

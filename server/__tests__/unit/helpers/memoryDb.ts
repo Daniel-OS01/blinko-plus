@@ -66,5 +66,6 @@ export function createMemoryDb(shares: Array<{ noteId: number; accountId: number
 
   const db: any = Object.fromEntries(Object.keys(rows).map(name => [name, table(name)]));
   db.$transaction = async (run: any) => run(db);
+  db.$queryRaw = async () => []; // row locks
   return { db, rows };
 }

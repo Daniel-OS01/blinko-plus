@@ -26,7 +26,7 @@ export async function appendToNote({ noteId, text, editorId }: { noteId: number;
     });
 
     if (updated) {
-      await syncNoteTags({ noteId, ownerId: updated.accountId, content: updated.content });
+      await syncNoteTags(noteId);
       return updated;
     }
   }
