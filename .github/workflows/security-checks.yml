@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'app/src/**'
+      - 'app/**'
       - 'server/**'
       - 'shared/**'
       - 'prisma/**'
@@ -62,3 +62,7 @@ jobs:
         run: cd app && bun run build:web
       - name: Build backend
         run: cd server && bun run build:web
+      - name: Install the test browser
+        run: bunx playwright install --with-deps --only-shell chromium
+      - name: Unit and browser tests
+        run: bash .github/scripts/run-tests.sh
