@@ -9,6 +9,8 @@ import { NoteType } from '../../shared/lib/types';
 import { attachmentsSchema, historySchema, notesSchema, tagSchema, tagsToNoteSchema, commentsSchema } from '@shared/lib/prismaZodType';
 import { getGlobalConfig } from './config';
 import { FileService } from '../lib/files';
+import { appendToNote } from '../lib/appendToNote';
+import { recordNoteHistory } from '../lib/noteHistory';
 import { syncNoteTags } from '../lib/noteTags';
 import { AiService } from '@server/aiServer';
 import { SendWebhook } from '@server/lib/helper';
@@ -951,6 +953,7 @@ export const noteRouter = router({
           const existingNote = await tx.notes.findUnique({
             where: { id },
             select: {
+              id: true,
               content: true,
               accountId: true,
               type: true,
@@ -962,27 +965,7 @@ export const noteRouter = router({
           });
 
           if (existingNote && content != null && content !== existingNote.content) {
-            const latestVersion = await tx.noteHistory.findFirst({
-              where: { noteId: id },
-              orderBy: { version: 'desc' },
-              select: { version: true },
-            });
-
-            await tx.noteHistory.create({
-              data: {
-                noteId: id,
-                content: existingNote.content,
-                version: (latestVersion?.version || 0) + 1,
-                accountId: Number(ctx.id),
-                metadata: {
-                  type: existingNote.type,
-                  isArchived: existingNote.isArchived,
-                  isTop: existingNote.isTop,
-                  isShare: existingNote.isShare,
-                  isRecycle: existingNote.isRecycle,
-                },
-              },
-            });
+            await recordNoteHistory(tx, existingNote, Number(ctx.id));
           }
 
           // Recheck edit permission in the write, including a concurrently revoked share.
@@ -1086,33 +1069,28 @@ export const noteRouter = router({
                   attachments: audioAttachments,
                   voiceModelId: config.voiceModelId,
                   accountId: Number(ctx.id),
-                }).then(({ success, transcriptions }) => {
+                }).then(async ({ success, transcriptions }) => {
                   if (success && transcriptions.length > 0) {
                     // Append transcriptions to note content
                     const transcriptionText = transcriptions
                       .map(t => `${t.transcription}`)
                       .join('');
 
-                    // Update note with transcriptions
-                    prisma.notes.update({
-                      where: { id: note.id },
-                      data: { content: note.content + transcriptionText },
-                    }).then(() => {
-                      console.log(`Added transcriptions to note ${note.id},${transcriptionText}`);
+                    // The note may have been edited while the audio was transcribed
+                    const updated = await appendToNote({ noteId: note.id, text: transcriptionText, editorId: Number(ctx.id) });
+                    if (!updated) return;
+                    console.log(`Added transcriptions to note ${note.id},${transcriptionText}`);
 
-                      // Re-run embedding if model is configured
-                      if (config?.embeddingModelId) {
-                        AiService.embeddingUpsert({
-                          id: note.id,
-                          content: note.content + transcriptionText,
-                          type: 'update',
-                          createTime: note.createdAt!,
-                          updatedAt: new Date(),
-                        });
-                      }
-                    }).catch((err) => {
-                      console.error('Error updating note with transcription:', err);
-                    });
+                    // Re-run embedding if model is configured
+                    if (config?.embeddingModelId) {
+                      AiService.embeddingUpsert({
+                        id: note.id,
+                        content: updated.content,
+                        type: 'update',
+                        createTime: updated.createdAt,
+                        updatedAt: updated.updatedAt,
+                      });
+                    }
                   }
                 }).catch((err) => {
                   console.error('Error in audio transcription:', err);
