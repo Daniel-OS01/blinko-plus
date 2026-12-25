@@ -5,3 +5,13 @@ export function createTagPathRenamer(oldPath: string, newPath: string) {
 
   return (content: string) => content.replace(pattern, () => `#${newPath}`);
 }
+
+export function createTagPathRemover(path: string) {
+  const escapedPath = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Same boundaries as the renamer: the tag and its descendants go, similar tags stay.
+  const pattern = new RegExp(`(?<=^|\\s)#${escapedPath}(?=/|\\s|$)(?:/\\S*)?`, 'g');
+  // A nested tag leaves its parent path behind.
+  const parentPath = path.split('/').slice(0, -1).join('/');
+
+  return (content: string) => content.replace(pattern, () => (parentPath ? `#${parentPath}` : ''));
+}
