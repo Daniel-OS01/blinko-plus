@@ -103,9 +103,22 @@ export const userRouter = router({
       if (!user) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'User not found' })
       }
-      if (user.id === Number(ctx.id) || user.loginType || !user.password || !(await verifyPassword(input.originalPassword, user.password))) {
-        throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Invalid account credentials' });
+      if (user.id === Number(ctx.id) || user.loginType || !user.password) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: LOGIN_FAILED_MESSAGE });
       }
+      // The same count as login, so this is not a second way to guess a password.
+      const limitKey = loginLimit.key(ctx.ip, user.name);
+      if (!loginLimit.take(limitKey)) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: LOGIN_LIMIT_MESSAGE });
+      }
+      const isPasswordValid = await verifyPassword(input.originalPassword, user.password).catch((error) => {
+        loginLimit.release(limitKey);
+        throw error;
+      });
+      if (!isPasswordValid) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: LOGIN_FAILED_MESSAGE });
+      }
+      loginLimit.reset(limitKey);
       await prisma.accounts.update({ where: { id: Number(ctx.id) }, data: { linkAccountId: user.id } })
       return true
     }),

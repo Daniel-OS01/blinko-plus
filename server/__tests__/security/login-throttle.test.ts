@@ -9,6 +9,7 @@ const account = (name: string) => ({
 });
 const find = (name: string) => {
   if (databaseDown) throw new Error("Database unavailable");
+  if (!name) return account("link-target"); // looked up by id
   return name.startsWith("missing") ? null : account(name);
 };
 mock.module("../../prisma", () => ({
@@ -149,4 +150,12 @@ test("the limit ends after 15 minutes", () => {
   for (let i = 0; i < 10; i++) limit.take("a", 0);
   expect(limit.take("a", 15 * 60 * 1000 - 1)).toBe(false);
   expect(limit.take("a", 15 * 60 * 1000)).toBe(true);
+});
+
+test("linking another account shares the login count", async () => {
+  const caller = userRouter.createCaller({ id: "2", name: "member", role: "user", ip: "10.9.9.9" } as any);
+  const link = (originalPassword: string) => caller.linkAccount({ id: 1, originalPassword });
+  expect(await link("correct")).toBe(true);
+  for (let i = 0; i < 10; i++) await expect(link("wrong")).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(link("correct")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
 });
