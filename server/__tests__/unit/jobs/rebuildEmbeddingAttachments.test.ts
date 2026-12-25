@@ -5,10 +5,15 @@ const notes = [
   { id: 1, content: '', attachments: [{ path: '/api/file/only.xlsx' }] },
   { id: 2, content: 'text', attachments: [{ path: '/api/file/b.mp3' }, { path: '/api/file/b.md' }] },
   { id: 3, content: 'broken', attachments: [{ path: '/api/file/c.xlsx' }] },
+  { id: 4, content: 'excluded', attachments: [] },
 ];
 const embedAttachment = mock(async ({ filePath }: any) => filePath.endsWith('.md')
   ? { ok: true }
   : { ok: false, skipped: true, error: 'unsupported file type' });
+
+const embedNote = mock(async ({ id }: any) => id === 3
+  ? { ok: false, error: 'model down' }
+  : id === 4 ? { ok: false, skipped: true, error: 'excluded' } : { ok: true });
 
 mock.module('../../../prisma', () => ({
   prisma: {
@@ -17,7 +22,7 @@ mock.module('../../../prisma', () => ({
       upsert: async ({ update }: any) => { progress = structuredClone(update.value); },
     },
     notes: {
-      aggregate: async () => ({ _count: notes.length, _max: { id: 3 } }),
+      aggregate: async () => ({ _count: notes.length, _max: { id: 4 } }),
       findMany: async ({ where: { AND: [filter, { id }] } }: any) =>
         notes.filter((note) => !filter.id?.notIn.includes(note.id) && note.id > id.gt && note.id <= id.lte),
     },
@@ -31,7 +36,7 @@ mock.module('@server/aiServer/aiModelFactory', () => ({
 }));
 mock.module('@server/aiServer', () => ({
   AiService: {
-    embeddingUpsert: async ({ id }: any) => id === 3 ? { ok: false, error: 'model down' } : { ok: true },
+    embeddingUpsert: embedNote,
     embeddingInsertAttachments: embedAttachment,
   },
 }));
@@ -48,10 +53,11 @@ test('unsupported attachments are skipped once and never block the rebuild', asy
     '/api/file/only.xlsx', '/api/file/b.mp3', '/api/file/b.md', '/api/file/c.xlsx',
   ]);
   expect(progress.results.filter((r: any) => r.type === 'skip').map((r: any) => r.content)).toEqual([
-    '/api/file/only.xlsx', '/api/file/b.mp3', '/api/file/c.xlsx',
+    '/api/file/only.xlsx', '/api/file/b.mp3', '/api/file/c.xlsx', 'excluded',
   ]);
+  expect(embedNote.mock.calls.filter(([args]) => args.id === 4)).toHaveLength(1);
   // The note whose own text failed stays open for a retry, the others are done
-  expect(progress.processedNoteIds).toEqual([1, 2]);
+  expect(progress.processedNoteIds).toEqual([1, 2, 4]);
   expect(progress.failedNoteIds).toEqual([3]);
 
   embedAttachment.mockClear();

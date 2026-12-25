@@ -61,7 +61,9 @@ export class AiService {
         throw new Error("No embeddings model config")
       }
       if (await AiService.isExcludedFromEmbedding(content)) {
-        return { ok: false, msg: 'tag is not allowed to be embedded' };
+        // The note may have been indexed before it got the tag.
+        if (type == 'update') await AiModelFactory.queryAndDeleteVectorById(id);
+        return { ok: false, skipped: true, error: 'tag is not allowed to be embedded' };
       }
 
       const note = await prisma.notes.findUnique({
@@ -70,15 +72,14 @@ export class AiService {
       });
 
       const chunks = await MDocument.fromMarkdown(content).chunk();
-      if (type == 'update') {
-        AiModelFactory.queryAndDeleteVectorById(id);
-      }
-
       const { embeddings } = await embedMany({
         values: chunks.map((chunk) => chunk.text + 'Create At: ' + createTime.toISOString() + ' Update At: ' + updatedAt?.toISOString()),
         model: Embeddings,
       });
 
+      if (type == 'update') {
+        await AiModelFactory.queryAndDeleteVectorById(id, { keepAttachments: true });
+      }
       await VectorStore.upsert({
         indexName: 'blinko',
         vectors: embeddings,
@@ -181,7 +182,7 @@ export class AiService {
   }
 
   static async embeddingDelete({ id }: { id: number }) {
-    AiModelFactory.queryAndDeleteVectorById(id);
+    await AiModelFactory.queryAndDeleteVectorById(id);
     return { ok: true };
   }
 

@@ -28,33 +28,16 @@ import { aiModels } from '@shared/index';
 import { MastraVoice } from '@mastra/core/voice';
 
 export class AiModelFactory {
-  static async queryAndDeleteVectorById(targetId: number) {
-    const { VectorStore } = await AiModelFactory.GetProvider();
+  /** Deletes every indexed chunk of a note. A re-indexed note keeps the chunks of its attachments, which are indexed separately. */
+  static async queryAndDeleteVectorById(targetId: number, { keepAttachments = false } = {}) {
     try {
-      const query = `
-          WITH target_record AS (
-            SELECT vector_id 
-            FROM 'blinko'
-            WHERE metadata->>'id' = ? 
-            LIMIT 1
-          )
-          DELETE FROM 'blinko'
-          WHERE vector_id IN (SELECT vector_id FROM target_record)
-          RETURNING *;`;
+      const { VectorStore } = await AiModelFactory.GetProvider();
       //@ts-ignore
       const result = await VectorStore.turso.execute({
-        sql: query,
+        sql: `DELETE FROM 'blinko' WHERE metadata->>'id' = ?${keepAttachments ? " AND metadata->>'isAttachment' IS NULL" : ''}`,
         args: [targetId],
       });
-
-      if (result.rows.length === 0) {
-        throw new Error(`id  ${targetId} is not found`);
-      }
-
-      return {
-        success: true,
-        deletedData: result.rows[0],
-      };
+      return { success: true, deleted: Number(result.rowsAffected) };
     } catch (error) {
       return {
         success: false,

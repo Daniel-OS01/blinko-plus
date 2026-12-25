@@ -21,7 +21,7 @@ echo -e "${YELLOW}🔄 Backing up data from the container...${NC}"
 mkdir -p "$backup_dir"
 
 # Copy data from the container
-if [ "$(docker ps -q -f name=$container_name)" ]; then
+if [ "$(docker ps -aq -f "name=^/$container_name\$")" ]; then
   docker cp "${container_name}:/app/.blinko" "$backup_dir"
 
   if [ $? -ne 0 ]; then
@@ -67,10 +67,14 @@ fi
 # Step 3: Run the blinko-website container
 echo -e "${YELLOW}2. ⏳ Starting the blinko-website container...${NC}"
 
-# Check if the container is already running
-if [ "$(docker ps -q -f name=$container_name)" ]; then
-  echo -e "${YELLOW}Container $container_name is already running. Restarting...${NC}"
-  docker stop "$container_name"
+# Replace the old container. Files uploaded since the first copy are saved once it has stopped.
+if [ "$(docker ps -aq -f "name=^/$container_name\$")" ]; then
+  echo -e "${YELLOW}Replacing container $container_name...${NC}"
+  if ! docker stop "$container_name" || ! docker cp "${container_name}:/app/.blinko" "$backup_dir"; then
+    echo -e "${RED}Failed to save the latest files. Starting the old container again.${NC}"
+    docker start "$container_name"
+    exit 1
+  fi
   docker rm "$container_name"
 fi
 
@@ -86,7 +90,7 @@ if ! docker create \
   -e DATABASE_URL=postgresql://postgres:mysecretpassword@blinko-postgres:5432/postgres \
   --restart always \
   "$image_name"; then
-  echo -e "${RED}Failed to create the container. Your files are in $backup_dir.${NC}"
+  echo -e "${RED}Failed to create the container. A backup of the old one is in $backup_dir.${NC}"
   exit 1
 fi
 

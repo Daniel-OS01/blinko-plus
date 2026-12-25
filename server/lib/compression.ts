@@ -18,6 +18,7 @@ export function compression(req: Request, res: Response, next: NextFunction) {
   const end = res.end.bind(res) as (...args: any[]) => Response;
   let gzip: zlib.Gzip | undefined;
   let decided = false;
+  let waiting = false;
 
   const start = () => {
     if (decided) return;
@@ -44,7 +45,11 @@ export function compression(req: Request, res: Response, next: NextFunction) {
     });
     stream.on('end', () => end());
     stream.on('error', () => res.destroy());
-    res.once('close', () => stream.destroy());
+    res.once('close', () => {
+      stream.destroy();
+      // The destroyed stream never drains. Release a writer that waits for it, so its source is cancelled.
+      if (waiting) res.emit('drain');
+    });
     gzip = stream;
     // Gzip answers later, but from here on headersSent must be true: an error handler checks it before replying again.
     res.flushHeaders();
@@ -54,7 +59,13 @@ export function compression(req: Request, res: Response, next: NextFunction) {
     start();
     if (!gzip) return write(chunk, ...args);
     const ready = gzip.write(chunk, ...args);
-    if (!ready) gzip.once('drain', () => res.emit('drain'));
+    if (!ready && !waiting) {
+      waiting = true;
+      gzip.once('drain', () => {
+        waiting = false;
+        res.emit('drain');
+      });
+    }
     return ready;
   }) as Response['write'];
 

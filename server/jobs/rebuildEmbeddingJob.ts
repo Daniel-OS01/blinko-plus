@@ -227,13 +227,16 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
           try {
             let noteProcessed = false;
             let hasFailure = false;
-            let hasUnsupported = false;
+            let hasSkipped = false;
 
             if (note?.content && note.content.trim() !== '') {
               const result = await this.processNoteWithRetry(note, 3);
               if (result.success) {
                 results.push({ type: 'success', content: note?.content.slice(0, 30) ?? '', timestamp: new Date().toISOString() });
                 noteProcessed = true;
+              } else if (result.skipped) {
+                results.push({ type: 'skip', content: note?.content.slice(0, 30) ?? '', error: result.error, timestamp: new Date().toISOString() });
+                hasSkipped = true;
               } else {
                 results.push({ type: 'error', content: note?.content.slice(0, 30) ?? '', error: result.error, timestamp: new Date().toISOString() });
                 hasFailure = true;
@@ -260,7 +263,7 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
                   noteProcessed = true;
                 } else if (attachmentResult.skipped) {
                   results.push({ type: 'skip', content: attachment?.path, error: attachmentResult.error, timestamp: new Date().toISOString() });
-                  hasUnsupported = true;
+                  hasSkipped = true;
                 } else {
                   hasFailure = true;
                   results.push({ type: 'error', content: decodeURIComponent(attachment?.path), error: attachmentResult.error, timestamp: new Date().toISOString() });
@@ -268,8 +271,8 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
               }
             }
 
-            // Nothing left to retry when the only unindexed attachments are unsupported
-            if (hasUnsupported && !hasFailure) {
+            // Nothing left to retry when everything unindexed was skipped on purpose
+            if (hasSkipped && !hasFailure) {
               noteProcessed = true;
             }
 
@@ -363,10 +366,10 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
     return stoppedProgress;
   }
 
-  private static async processNoteWithRetry(note: any, maxRetries: number): Promise<{ success: boolean; error?: string }> {
+  private static async processNoteWithRetry(note: any, maxRetries: number): Promise<{ success: boolean; skipped?: boolean; error?: string }> {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const { ok, error } = await AiService.embeddingUpsert({
+        const { ok, skipped, error } = await AiService.embeddingUpsert({
           createTime: note.createdAt,
           updatedAt: note.updatedAt,
           id: note.id,
@@ -375,6 +378,7 @@ export class RebuildEmbeddingJob extends BaseScheduleJob {
         });
 
         if (ok) return { success: true };
+        if (skipped) return { success: false, skipped: true, error: error?.toString() };
         if (attempt === maxRetries) return { success: false, error: error?.toString() || 'Unknown error' };
         console.warn(`Attempt ${attempt} failed for note ${note.id}, retrying...`);
         await new Promise(resolve => setTimeout(resolve, 1000 * attempt));

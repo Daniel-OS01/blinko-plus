@@ -3,6 +3,8 @@ import express from 'express';
 import http from 'http';
 import zlib from 'zlib';
 import fs from 'fs';
+import { randomBytes } from 'crypto';
+import { EventEmitter } from 'events';
 import path from 'path';
 import { compression } from '../../../lib/compression';
 
@@ -79,4 +81,25 @@ test('a streamed reply arrives before it has ended', async () => {
 test('after the first write an error handler can see that the reply has started', async () => {
   expect(zlib.gunzipSync(await read(await get('/late-error'))).toString()).toBe(body);
   expect(sentAfterWrite).toBe(true);
+});
+
+test('a writer waiting for the client is released when the client leaves', async () => {
+  // A client that never reads: the socket takes nothing more after the first chunk.
+  const headers = new Map<string, unknown>([['Content-Type', 'text/plain']]);
+  const res: any = Object.assign(new EventEmitter(), {
+    statusCode: 200, headersSent: false, write: () => false, end: () => res, destroy: () => {}, flushHeaders: () => {}, vary: () => {},
+    getHeader: (name: string) => headers.get(name), setHeader: (name: string, value: unknown) => headers.set(name, value),
+    removeHeader: (name: string) => headers.delete(name),
+  });
+  compression({ path: '/x', method: 'GET', acceptsEncodings: () => ['gzip'] } as any, res, () => {});
+  let released = true;
+  for (let i = 0; i < 50 && released; i++) {
+    released = false;
+    res.once('drain', () => (released = true));
+    if (res.write(randomBytes(65536))) released = true;
+    else await Bun.sleep(20);
+  }
+  expect(released).toBe(false);
+  res.emit('close');
+  expect(released).toBe(true);
 });
