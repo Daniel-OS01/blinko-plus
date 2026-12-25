@@ -66,7 +66,14 @@ export const BlinkoEditor = observer(({ canLeave, mode, onSended, onHeightChange
     }
   }
   const withKnownLinks = (snapshot: Snapshot): Snapshot => {
-    if (linksKnown.current) return snapshot
+    if (linksKnown.current) {
+      // The note is what the next editor opens with, for example after a preview.
+      const links = editNote?.references
+      if (editNote && snapshot.references) {
+        editNote.references = snapshot.references.map(id => links?.find(link => link.toNoteId === id) ?? { toNoteId: id })
+      }
+      return snapshot
+    }
     const linkEdits = getLinkEdits(snapshot.references ?? [])
     if (linkEdits) void loadLinks()
     return { ...snapshot, references: undefined, linkEdits }

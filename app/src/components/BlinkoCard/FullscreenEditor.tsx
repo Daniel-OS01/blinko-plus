@@ -62,7 +62,8 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
     const draft = blinko.editContentStorage.list?.find(item => item.id === note.id);
     const current = blinko.curSelectedNote;
     const content = draft?.content ?? (current?.id === note.id ? current?.content : undefined);
-    if (content != null) setNote({ ...note, content });
+    const references = current?.id === note.id ? current?.references : note.references;
+    setNote({ ...note, content: content ?? note.content, references });
     setEditorMode('preview');
   };
   
@@ -266,7 +267,8 @@ export const FullscreenEditor = observer(({ blinkoItem, onClose }: FullscreenEdi
                 }}
                 largeSpacing={true}
               />
-              <ReferencesContent blinkoItem={note} className="my-4" />
+              {/* A link added in this editor has no title to show yet. */}
+              <ReferencesContent blinkoItem={{ ...note, references: note.references?.filter(ref => ref.toNote) }} className="my-4" />
               <div className={blinkoItem.attachments?.length != 0 ? 'my-2' : ''}>
                 <FilesAttachmentRender files={note.attachments ?? []} preview />
               </div>

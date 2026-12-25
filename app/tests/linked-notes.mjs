@@ -107,5 +107,10 @@ assert.equal(writes.at(-1).references, undefined);
 
 // Removing the last loaded link still reaches the server.
 assert.deepEqual((await save(open([{ toNoteId: 5 }]), 'ג', [])).references, []);
+
+// The note keeps the edited links, so opening it again after a preview starts from them.
+const first = { toNoteId: 5, toNote: { content: 'כותרת' } };
+await save(open([first, { toNoteId: 6 }]), 'ד', [5, 7]);
+assert.deepEqual(JSON.parse(JSON.stringify(blinko.curSelectedNote.references)), [first, { toNoteId: 7 }]);
 console.log('Links survive saves that never touched them and can still be removed');
 process.exit(0);
