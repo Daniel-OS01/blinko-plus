@@ -1,3 +1,4 @@
+import { withNoteCounts } from '../lib/noteCounts';
 import { withAttachmentShareLinks } from '../lib/attachmentShare';
 import { prepareAttachmentBindings, bindPreparedAttachments } from '../lib/attachmentBinding';
 
@@ -240,17 +241,11 @@ export const noteRouter = router({
               },
             },
           },
-          _count: {
-            select: {
-              comments: true,
-              histories: true,
-            },
-          },
           internalShares: true,
         },
       });
 
-      return notes.map((note) => ({
+      return (await withNoteCounts(notes)).map((note) => ({
         ...note,
         isInternalShared: note.internalShares.length > 0,
         canEdit: note.accountId === Number(ctx.id) || note.internalShares.some(share => share.accountId === Number(ctx.id) && share.canEdit),
