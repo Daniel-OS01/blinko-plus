@@ -75,8 +75,8 @@ if [ "$(docker ps -q -f name=$container_name)" ]; then
 fi
 
 
-# Run the new container with the existing volume if found
-docker run -d \
+# Create the new container with the existing volume if found
+if ! docker create \
   --name blinko-website \
   --network blinko-network \
   $docker_volume \
@@ -85,9 +85,20 @@ docker run -d \
   -e NEXTAUTH_SECRET=my_ultra_secure_nextauth_secret \
   -e DATABASE_URL=postgresql://postgres:mysecretpassword@blinko-postgres:5432/postgres \
   --restart always \
-  "$image_name"
+  "$image_name"; then
+  echo -e "${RED}Failed to create the container. Your files are in $backup_dir.${NC}"
+  exit 1
+fi
 
-if [ $? -ne 0 ]; then
+# Without a volume the files lived inside the removed container. Put them back.
+if [ -z "$docker_volume" ] && [ -d "$backup_dir/.blinko" ]; then
+  if ! docker cp "$backup_dir/.blinko/." "blinko-website:/app/.blinko"; then
+    echo -e "${RED}Failed to copy your files into the new container. They are in $backup_dir.${NC}"
+    exit 1
+  fi
+fi
+
+if ! docker start blinko-website; then
   echo -e "${RED}Failed to start Docker container. Please check your Docker setup.${NC}"
   exit 1
 fi
