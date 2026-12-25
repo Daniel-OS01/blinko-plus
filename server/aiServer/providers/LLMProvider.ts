@@ -92,6 +92,11 @@ export class LLMProvider extends BaseProvider {
         }).languageModel(config.modelKey);
 
       case 'custom':
+        // A blank URL would send note text to the OpenAI default host
+        if (!config.baseURL?.trim()) {
+          throw new Error('Custom AI provider has no base URL, set it in the AI provider settings');
+        }
+      // falls through
       default:
         return createOpenAI({
           apiKey: config.apiKey,
