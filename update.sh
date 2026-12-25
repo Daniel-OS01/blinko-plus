@@ -8,7 +8,9 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 container_name="blinko-website"
-image_name="blinkospace/blinko:latest"
+# Same image and overrides as docker-compose.prod.yml
+image_name="${BLINKO_IMAGE:-daniel3252/blinko-plus}:${BLINKO_TAG:-latest}"
+postgres_container="blinko-postgres"
 backup_dir="blinko-backup-$(date +"%Y%m%d_%H%M%S")"
 docker_volume=""
 
@@ -32,9 +34,23 @@ else
   echo -e "${YELLOW}Container $container_name does not exist. Skipping backup.${NC}"
 fi
 
-# Step 2: Remove existing blinkospace/blinko Docker image
-echo -e "${YELLOW}1. 🗑 Removing existing blinkospace/blinko Docker image...${NC}"
-docker rmi "$image_name" -f
+# Back up the database as well: .blinko holds files only, notes live in PostgreSQL
+if [ "$(docker ps -q -f name=$postgres_container)" ]; then
+  if ! docker exec "$postgres_container" pg_dump -U postgres postgres > "$backup_dir/database.sql"; then
+    echo -e "${RED}Failed to back up the database. Nothing was changed.${NC}"
+    exit 1
+  fi
+  echo -e "${GREEN}✅ Database backed up to: $backup_dir/database.sql${NC}"
+else
+  echo -e "${YELLOW}Container $postgres_container is not running. Back up an external database yourself.${NC}"
+fi
+
+# Step 2: Pull the new image before touching the running container
+echo -e "${YELLOW}1. ⬇ Pulling $image_name...${NC}"
+if ! docker pull "$image_name"; then
+  echo -e "${RED}Failed to pull $image_name. The current container keeps running.${NC}"
+  exit 1
+fi
 
 # Check if the container has a volume mounted
 volume_path=$(docker inspect -f '{{ range .Mounts }}{{ if eq .Destination "/app/.blinko" }}{{ .Source }}{{ end }}{{ end }}' "$container_name")
@@ -43,12 +59,6 @@ if [ -z "$volume_path" ]; then
 else
   echo -e "${YELLOW}Using existing volume: $volume_path${NC}"
   docker_volume="-v $volume_path:/app/.blinko"
-fi
-
-if [ $? -ne 0 ]; then
-  echo -e "${RED}Failed to remove Docker image. It may not exist or there may be an issue with Docker.${NC}"
-else
-  echo -e "${GREEN}Successfully removed Docker image: $image_name${NC}"
 fi
 
 # Step 3: Run the blinko-website container
@@ -72,7 +82,7 @@ docker run -d \
   -e NEXTAUTH_SECRET=my_ultra_secure_nextauth_secret \
   -e DATABASE_URL=postgresql://postgres:mysecretpassword@blinko-postgres:5432/postgres \
   --restart always \
-  blinkospace/blinko:latest
+  "$image_name"
 
 if [ $? -ne 0 ]; then
   echo -e "${RED}Failed to start Docker container. Please check your Docker setup.${NC}"

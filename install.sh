@@ -84,7 +84,7 @@ docker run -d \
   -e DATABASE_URL=postgresql://postgres:mysecretpassword@blinko-postgres:5432/postgres \
   $volume_mount \
   --restart always \
-  blinkospace/blinko:latest
+  "${BLINKO_IMAGE:-daniel3252/blinko-plus}:${BLINKO_TAG:-latest}"
 
 if [ $? -ne 0 ]; then
   echo -e "${RED}Failed to start BlinkOS container.${NC}"
