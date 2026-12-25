@@ -901,7 +901,7 @@ export const noteRouter = router({
         }
       }
 
-      const tagTree = helper.buildHashTagTreeFromHashString(extractHashtags(content?.replace(/\\/g, '') + ' '));
+      const tagTree = helper.buildHashTagTreeFromHashString(extractHashtags(content ?? ''));
       let newTags: Prisma.tagCreateManyInput[] = [];
       const config = await getGlobalConfig({ ctx });
 

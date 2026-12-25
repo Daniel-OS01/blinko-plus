@@ -23,9 +23,58 @@ export function splitHashtag(word: string) {
   return { before: match[1]!, tag, after: match[2]!.slice(tag.length) };
 }
 
-export function extractHashtags(input: string): string[] {
-  const withoutCodeBlocks = input.replace(/```[\s\S]*?```/g, '');
+interface IndexedText {
+  text: string;
+  /** Position of each character of `text` in the original input. */
+  at: number[];
+}
+
+function cut({ text, at }: IndexedText, pattern: RegExp): IndexedText {
+  const kept: number[] = [];
+  let from = 0;
+  for (const match of text.matchAll(pattern)) {
+    while (from < match.index!) kept.push(at[from++]!);
+    from += match[0].length;
+  }
+  while (from < text.length) kept.push(at[from++]!);
+  return { text: text.replace(pattern, ''), at: kept };
+}
+
+/** Finds the tags of a note. Backslashes (markdown escapes) and fenced code are not part of the indexed text. */
+function findHashtags(input: string) {
+  const unescaped = cut({ text: input, at: Array.from({ length: input.length }, (_, i) => i) }, /\\/g);
+  const { text, at } = cut(unescaped, /```[\s\S]*?```/g);
   const hashtagRegex = /(?<!:\/\/)(?<=(?:^|\s)[(\[{]*)#[^\s#]+(?=\s|$)/g;
-  const matches = withoutCodeBlocks.match(hashtagRegex) ?? [];
-  return matches.map(trimHashtag).filter((tag) => tag.length > 1);
+  const tags = [...text.matchAll(hashtagRegex)]
+    .map((match) => ({ tag: trimHashtag(match[0]), index: match.index! }))
+    .filter(({ tag }) => tag.length > 1);
+  return { tags, at };
+}
+
+export function extractHashtags(input: string): string[] {
+  return findHashtags(input).tags.map(({ tag }) => tag);
+}
+
+/**
+ * Replaces the start of every tag extractHashtags finds in the input, where `pattern` matches it.
+ * `pattern` must be anchored with ^ and sees the tag as it is indexed. All other text is kept as written.
+ */
+export function replaceInHashtags(input: string, pattern: RegExp, replacement: string): string {
+  const { tags, at } = findHashtags(input);
+  let output = '';
+  let copied = 0;
+  for (const { tag, index } of tags) {
+    const length = pattern.exec(tag)?.[0].length;
+    if (!length) continue;
+    const before = input.slice(copied, at[index]!);
+    // An escaped tag that disappears takes the backslash before "#" with it.
+    output += (replacement ? before : before.replace(/\\+$/, '')) + replacement;
+    for (let i = index + 1; i < index + length; i++) {
+      // Escapes go with the replaced name, fenced code in the middle of it stays.
+      const gap = input.slice(at[i - 1]! + 1, at[i]!);
+      if (gap.includes('`')) output += gap;
+    }
+    copied = at[index + length - 1]! + 1;
+  }
+  return output + input.slice(copied);
 }

@@ -21,6 +21,7 @@ const cases: [string, string[]][] = [
   ['color: #fff;', ['#fff']],
   ['#. #, ()', []],
   ['```\n#code\n```', []],
+  ['#my\\_tag \\#תג\\_שלי.', ['#my_tag', '#תג_שלי']],
 ];
 
 describe('hashtag parsing', () => {
