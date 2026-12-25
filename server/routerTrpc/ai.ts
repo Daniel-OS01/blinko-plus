@@ -1,3 +1,4 @@
+import { isRestrictedToken } from '../lib/tokenScope';
 import { router, authProcedure, superAdminAuthMiddleware } from '../middleware';
 import { z } from 'zod';
 import { AiService } from '@server/aiServer';
@@ -106,9 +107,10 @@ export const aiRouter = router({
           question,
           conversations: _conversations,
           ctx,
-          withTools,
+          // Both read notes, which a restricted token must not.
+          withTools: withTools && !isRestrictedToken(ctx),
           withOnline,
-          withRAG,
+          withRAG: withRAG && !isRestrictedToken(ctx),
           systemPrompt
         })
         yield { notes }

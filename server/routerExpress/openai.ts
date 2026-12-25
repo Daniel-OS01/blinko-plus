@@ -2,6 +2,7 @@ import express from 'express';
 import { createTRPCClient, httpBatchStreamLink } from '@trpc/client';
 import superjson from 'superjson';
 import { getTokenFromRequest } from '../lib/helper';
+import { isScopeGranted } from '../lib/tokenScope';
 import { getGlobalConfig } from '../routerTrpc/config';
 
 const router = express.Router();
@@ -33,10 +34,16 @@ router.options('/chat/completions', (req, res) => {
 
 router.post('/chat/completions', async (req, res) => {
   try {
-    const token = await getTokenFromRequest(req);
+    const token = await getTokenFromRequest(req, { allowRestricted: true });
     if (!token) {
       return res.status(401).json({
         error: { message: 'No valid authorization token provided' }
+      });
+    }
+
+    if (!isScopeGranted(token, 'ai.completions')) {
+      return res.status(403).json({
+        error: { message: 'This token does not have permission to access this endpoint' }
       });
     }
 

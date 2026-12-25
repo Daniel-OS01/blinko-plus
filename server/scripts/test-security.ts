@@ -17,6 +17,8 @@ for (const suite of [
   "oauth-callback",
   "pending-two-factor",
   "authorization",
+  "token-scope",
+  "post-process-tools",
   "http-auth",
   "http-files",
   "public-http",

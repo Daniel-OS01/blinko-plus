@@ -344,7 +344,11 @@ export class AiService {
     }
   }
 
-  static async postProcessNote({ noteId, ctx }: { noteId: number; ctx: Context }) {
+  /**
+   * allowTools is false for text written by a low permission token: the agents of the custom
+   * and smart edit modes can read and change every note, and would follow that text.
+   */
+  static async postProcessNote({ noteId, ctx, allowTools = true }: { noteId: number; ctx: Context; allowTools?: boolean }) {
     try {
       const runtimeContext = new RuntimeContext();
       runtimeContext.set('accountId', ctx.id);
@@ -392,6 +396,9 @@ export class AiService {
       }
 
       const processingMode = config.aiPostProcessingMode || 'comment';
+      if (!allowTools && (processingMode === 'custom' || processingMode === 'smartEdit')) {
+        return { success: false, message: 'This processing mode is not available to a low permission token' };
+      }
 
       // Handle custom processing mode
       if (processingMode === 'custom') {
@@ -498,7 +505,7 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
         }
       }
 
-      if (processingMode === 'smartEdit' || processingMode === 'both') {
+      if (allowTools && (processingMode === 'smartEdit' || processingMode === 'both')) {
         try {
           const smartEditPrompt = config.aiSmartEditPrompt || 'Improve this note by organizing content, adding headers, and enhancing readability.';
           const agent = await AiModelFactory.BaseChatAgent({

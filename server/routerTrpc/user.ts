@@ -6,6 +6,7 @@ import { Prisma } from '@prisma/client';
 import { accountsSchema } from '@shared/lib/prismaZodType';
 import { hashPassword, verifyPassword } from '@prisma/seed';
 import { generateTOTP, generateTOTPQRCode, verifyTOTP, generateApiToken } from "@server/lib/helper";
+import { LOW_PERMISSION_SCOPES } from "@server/lib/tokenScope";
 import { deleteNotes } from './note';
 import { createSeed } from '@prisma/seedData';
 import { getGlobalConfig } from './config';
@@ -314,9 +315,8 @@ export const userRouter = router({
       const token = await generateApiToken({
         id: user.id,
         name: user.name ?? '',
-        role: user.role,
-        permissions: ['notes.upsert', 'ai.completions', 'users.list', 'users.genTokenByUserId']
-      });
+        role: user.role
+      }, LOW_PERMISSION_SCOPES);
 
       return { token };
     }),
