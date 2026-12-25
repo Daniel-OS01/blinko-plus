@@ -30,3 +30,11 @@ test('update passes the status flags on, null meaning unchanged', async () => {
   await run(updateBlinkoTool, { id: 5, content: 'טקסט', isArchived: true, isTop: false, isShare: null, isRecycle: null });
   expect(upsert.mock.calls[0][0]).toMatchObject({ id: 5, isArchived: true, isTop: false, isShare: null, isRecycle: null });
 });
+
+test('update leaves the note type alone unless one is given', async () => {
+  const update = (input: any) => run(updateBlinkoTool, (updateBlinkoTool.inputSchema as any).parse({ id: 5, ...input }));
+  await update({ content: 'טקסט' });
+  await update({ content: 'text', type: 'todo' });
+  await update({ content: 'text', type: 'blinko' });
+  expect(upsert.mock.calls.map(([input]) => input.type)).toEqual([-1, 2, 0]);
+});

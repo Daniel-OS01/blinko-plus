@@ -11,7 +11,7 @@ export const updateBlinkoTool = createTool({
   inputSchema: z.object({
     id: z.number().describe('the note ID'),
     content: z.string().describe('note content'),
-    type: z.string().optional().default('blinko').describe('Optional: The type of content: "blinko" (flash thoughts/sudden ideas/fleeting inspiration - the default), "note" (longer, structured content), or "todo" (tasks to be done)'),
+    type: z.string().optional().describe('Optional: The new type of content, leave out to keep the current type: "blinko" (flash thoughts/sudden ideas/fleeting inspiration), "note" (longer, structured content), or "todo" (tasks to be done)'),
     isArchived: z.union([z.boolean(), z.null()]).default(null).describe('is archived'),
     isTop: z.union([z.boolean(), z.null()]).default(null).describe('is top'),
     isShare: z.union([z.boolean(), z.null()]).default(null),
@@ -20,10 +20,14 @@ export const updateBlinkoTool = createTool({
   }),
   execute: async ({ context, runtimeContext }) => {
     const accountId = runtimeContext?.get('accountId') || (await verifyToken(context.token))?.sub;
-    let noteType: NoteType;
-    const typeStr = (context.type || 'blinko').toLowerCase();
+    let noteType: NoteType | -1;
+    const typeStr = context.type?.toLowerCase();
 
     switch (typeStr) {
+      case undefined:
+      case '':
+        noteType = -1; // leave unchanged
+        break;
       case 'note':
       case '1':
         noteType = NoteType.NOTE; // 1
