@@ -12,6 +12,7 @@ import { getGlobalConfig } from './config';
 import { FileService } from '../lib/files';
 import { AiService } from '@server/aiServer';
 import { SendWebhook } from '@server/lib/helper';
+import { publicNoteWhere } from '../lib/publicNotes';
 import { Context } from '../context';
 import { cache } from '@shared/lib/cache';
 import { AiModelFactory } from '@server/aiServer/aiModelFactory';
@@ -304,41 +305,37 @@ export const noteRouter = router({
       ),
     )
     .mutation(async function ({ input }) {
-      return cache.wrap(
-        '/v1/note/public-list',
-        async () => {
-          const { page, size, searchText } = input;
-          return await prisma.notes.findMany({
-            where: {
-              isShare: true,
-              sharePassword: '',
-              OR: [{ shareExpiryDate: { gt: new Date() } }, { shareExpiryDate: null }],
-              ...(searchText != '' && { content: { contains: searchText, mode: 'insensitive' } }),
-            },
-            orderBy: [{ isTop: 'desc' }, { updatedAt: 'desc' }],
-            skip: (page - 1) * size,
-            take: size,
-            include: {
-              tags: { include: { tag: true } },
-              account: {
-                select: {
-                  image: true,
-                  nickname: true,
-                  name: true,
-                  id: true,
-                },
-              },
-              attachments: true,
-              _count: {
-                select: {
-                  comments: true,
-                },
+      const { page, size, searchText } = input;
+      const query = async () => {
+        return await prisma.notes.findMany({
+          where: {
+            ...publicNoteWhere(),
+            ...(searchText != '' && { content: { contains: searchText, mode: 'insensitive' } }),
+          },
+          orderBy: [{ isTop: 'desc' }, { updatedAt: 'desc' }],
+          skip: (page - 1) * size,
+          take: size,
+          include: {
+            tags: { include: { tag: true } },
+            account: {
+              select: {
+                image: true,
+                nickname: true,
+                name: true,
+                id: true,
               },
             },
-          });
-        },
-        { ttl: 1000 * 5 },
-      );
+            attachments: true,
+            _count: {
+              select: {
+                comments: true,
+              },
+            },
+          },
+        });
+      };
+      // The key holds only the page. Search text is unbounded input from anonymous callers.
+      return searchText ? query() : cache.wrap(`/v1/note/public-list:${page}:${size}`, query, { ttl: 1000 * 5 });
     }),
   listByIds: authProcedure
     .meta({ openapi: { method: 'POST', path: '/v1/note/list-by-ids', summary: 'Query notes list by ids', protect: true, tags: ['Note'] } })
@@ -513,7 +510,9 @@ export const noteRouter = router({
               id: true,
             },
           },
+          // A share covers its own note. Linked notes appear only if they are public too.
           references: {
+            where: { toNote: publicNoteWhere() },
             select: {
               toNoteId: true,
               toNote: {

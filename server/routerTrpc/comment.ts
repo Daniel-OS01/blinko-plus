@@ -97,6 +97,7 @@ async function checkNoteAccess(noteId: number, ctx: any): Promise<boolean> {
     select: {
       accountId: true,
       isShare: true,
+      isRecycle: true,
       sharePassword: true,
       shareExpiryDate: true
     }
@@ -107,7 +108,7 @@ async function checkNoteAccess(noteId: number, ctx: any): Promise<boolean> {
   }
 
   // Check if note is publicly shared (no password, not expired)
-  const isPubliclyShared = note.isShare && 
+  const isPubliclyShared = note.isShare && !note.isRecycle &&
     note.sharePassword === '' && 
     (note.shareExpiryDate === null || note.shareExpiryDate > new Date());
 

@@ -18,6 +18,7 @@ for (const suite of [
   "public-http",
   "public-runtime",
   "public-routes",
+  "public-notes",
   "plugin",
   "mcp",
   "mcp-process",
