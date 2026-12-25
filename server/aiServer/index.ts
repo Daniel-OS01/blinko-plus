@@ -3,12 +3,7 @@ import { prisma } from '../prisma';
 import { AiModelFactory } from './aiModelFactory';
 import { buildRagContext } from './ragContext';
 import { ProgressResult } from '@shared/lib/types';
-import { PDFLoader } from '@langchain/community/document_loaders/fs/pdf';
-import { DocxLoader } from '@langchain/community/document_loaders/fs/docx';
-import { CSVLoader } from '@langchain/community/document_loaders/fs/csv';
-import { TextLoader } from 'langchain/document_loaders/fs/text';
-import { UnstructuredLoader } from '@langchain/community/document_loaders/fs/unstructured';
-import { BaseDocumentLoader } from '@langchain/core/document_loaders/base';
+import { canLoadFileContent, loadFileContent, unsupportedFileMessage } from './fileContent';
 import { FileService } from '../lib/files';
 import { Context } from '../context';
 import { CreateNotification } from '../routerTrpc/notification';
@@ -40,34 +35,7 @@ export class AiService {
   static isImage = isImage;
   static isAudio = isAudio;
 
-  static async loadFileContent(filePath: string): Promise<string> {
-    try {
-      let loader: BaseDocumentLoader;
-      switch (true) {
-        case filePath.endsWith('.pdf'):
-          loader = new PDFLoader(filePath);
-          break;
-        case filePath.endsWith('.docx') || filePath.endsWith('.doc'):
-          loader = new DocxLoader(filePath);
-          break;
-        case filePath.endsWith('.txt'):
-          loader = new TextLoader(filePath);
-          break;
-        case filePath.endsWith('.csv'):
-          console.log('load csv');
-          loader = new CSVLoader(filePath);
-          break;
-        default:
-          loader = new UnstructuredLoader(filePath);
-      }
-      const docs = await loader.load();
-      return docs.map((doc) => doc.pageContent).join('\n');
-    } catch (error) {
-      console.error('File loading error:', error);
-      throw new Error(`can not load file: ${filePath}`);
-    }
-    return '';
-  }
+  static loadFileContent = loadFileContent;
 
   static async embeddingDeleteAll(id: number, VectorStore: LibSQLVector) {
     await VectorStore.truncateIndex({ indexName: 'blinko' });
@@ -77,37 +45,60 @@ export class AiService {
     await VectorStore.truncateIndex({ indexName: 'blinko' });
   }
 
-  static async embeddingUpsert({ id, content, type, createTime, updatedAt }: { id: number; content: string; type: 'update' | 'insert'; createTime: Date; updatedAt?: Date }) {
+  static async isExcludedFromEmbedding(content: string): Promise<boolean> {
+    const { excludeEmbeddingTagId } = await AiModelFactory.globalConfig();
+    if (!excludeEmbeddingTagId) return false;
+    const tag = await prisma.tag.findUnique({ where: { id: excludeEmbeddingTagId } });
+    if (!tag || !content.includes(tag.name)) return false;
+    console.warn('this note is not allowed to be embedded:', tag.name);
+    return true;
+  }
+
+  private static indexing = new Map<number, Promise<unknown>>();
+
+  /** Runs index work on one note in order, so a slow older run cannot overwrite or outlive a newer one. */
+  private static inOrder<T>(id: number, run: () => Promise<T>): Promise<T> {
+    const next = (AiService.indexing.get(id) ?? Promise.resolve()).then(run, run);
+    AiService.indexing.set(id, next);
+    const done = () => {
+      if (AiService.indexing.get(id) === next) AiService.indexing.delete(id);
+    };
+    next.then(done, done);
+    return next;
+  }
+
+  static embeddingUpsert(input: { id: number; content: string; type: 'update' | 'insert'; createTime: Date; updatedAt?: Date }) {
+    return AiService.inOrder(input.id, () => AiService.indexNote(input));
+  }
+
+  private static async indexNote({ id, type, createTime, updatedAt }: { id: number; type: 'update' | 'insert'; createTime: Date; updatedAt?: Date }) {
     try {
       const { VectorStore, Embeddings } = await AiModelFactory.GetProvider();
       if (!Embeddings) {
         throw new Error("No embeddings model config")
       }
-      const config = await AiModelFactory.globalConfig();
-
-      if (config.excludeEmbeddingTagId) {
-        const tag = await prisma.tag.findUnique({ where: { id: config.excludeEmbeddingTagId } });
-        if (tag && content.includes(tag.name)) {
-          console.warn('this note is not allowed to be embedded:', tag.name);
-          return { ok: false, msg: 'tag is not allowed to be embedded' };
-        }
-      }
-
+      // The saved text, which may be newer than the save that asked for this.
       const note = await prisma.notes.findUnique({
         where: { id },
-        select: { metadata: true, attachments: true }
+        select: { metadata: true, content: true }
       });
-
-      const chunks = await MDocument.fromMarkdown(content).chunk();
-      if (type == 'update') {
-        AiModelFactory.queryAndDeleteVectorById(id);
+      if (!note) return { ok: false, skipped: true, error: 'the note was deleted' };
+      const { content } = note;
+      if (await AiService.isExcludedFromEmbedding(content)) {
+        // The note may have been indexed before it got the tag.
+        if (type == 'update') await AiModelFactory.queryAndDeleteVectorById(id);
+        return { ok: false, skipped: true, error: 'tag is not allowed to be embedded' };
       }
 
+      const chunks = await MDocument.fromMarkdown(content).chunk();
       const { embeddings } = await embedMany({
         values: chunks.map((chunk) => chunk.text + 'Create At: ' + createTime.toISOString() + ' Update At: ' + updatedAt?.toISOString()),
         model: Embeddings,
       });
 
+      if (type == 'update') {
+        await AiModelFactory.queryAndDeleteVectorById(id, 'text');
+      }
       await VectorStore.upsert({
         indexName: 'blinko',
         vectors: embeddings,
@@ -138,8 +129,23 @@ export class AiService {
   }
 
   //api/file/123.pdf
-  static async embeddingInsertAttachments({ id, updatedAt, filePath }: { id: number; updatedAt?: Date; filePath: string }) {
+  static embeddingInsertAttachments(input: { id: number; updatedAt?: Date; filePath: string }) {
+    return AiService.inOrder(input.id, () => AiService.indexAttachment(input));
+  }
+
+  private static async indexAttachment({ id, updatedAt, filePath }: { id: number; updatedAt?: Date; filePath: string }) {
     try {
+      if (!AiService.isImage(filePath) && !canLoadFileContent(filePath)) {
+        const error = unsupportedFileMessage(filePath);
+        console.warn('skip attachment embedding:', error);
+        return { ok: false, skipped: true, error };
+      }
+
+      const owner = await prisma.notes.findUnique({ where: { id }, select: { content: true } });
+      if (!owner) return { ok: false, skipped: true, error: 'the note was deleted' };
+      if (await AiService.isExcludedFromEmbedding(owner.content)) {
+        return { ok: false, skipped: true, error: 'tag is not allowed to be embedded' };
+      }
 
       const fileResult = await FileService.getFile(filePath);
       let content: string;
@@ -167,10 +173,11 @@ export class AiService {
         model: Embeddings,
       });
 
+      await AiModelFactory.queryAndDeleteVectorById(id, { filePath, texts: chunks.map((chunk) => chunk.text) });
       await VectorStore.upsert({
         indexName: 'blinko',
         vectors: embeddings,
-        metadata: chunks?.map((chunk) => ({ text: chunk.text, id, noteId: id, isAttachment: true, updatedAt })),
+        metadata: chunks?.map((chunk) => ({ text: chunk.text, id, noteId: id, isAttachment: true, filePath, updatedAt })),
       });
 
       try {
@@ -200,7 +207,7 @@ export class AiService {
   }
 
   static async embeddingDelete({ id }: { id: number }) {
-    AiModelFactory.queryAndDeleteVectorById(id);
+    await AiService.inOrder(id, () => AiModelFactory.queryAndDeleteVectorById(id));
     return { ok: true };
   }
 

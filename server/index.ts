@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import zlib from 'zlib';
+import { compression } from './lib/compression';
 import fs from 'fs';
 import authRoutes from './routerExpress/auth';
 import { configureSession } from './routerExpress/auth/config';
@@ -275,6 +276,8 @@ async function bootstrap() {
       origin: true,
       credentials: true
     }));
+
+    app.use(compression);
 
     if (process.env.TRUST_PROXY === '1') {
       app.set('trust proxy', 1);

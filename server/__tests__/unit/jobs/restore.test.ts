@@ -11,8 +11,8 @@ afterAll(() => rm(root, { recursive: true, force: true }));
 
 // Minimal in-memory database, enough for the queries the backup job makes.
 let db: { accounts: any[]; notes: any[]; attachments: any[]; noteReference: any[] };
-const pick = (row: any, select: any) =>
-  Object.fromEntries(Object.keys(select).filter((key) => key in row).map((key) => [key, row[key]]));
+const pick = (row: any, select: any): any => Object.fromEntries(Object.keys(select).filter((key) => key in row)
+  .map((key) => [key, select[key].select ? pick(row[key], select[key].select) : row[key]]));
 const matches = (row: any, where: any = {}) => Object.entries(where).every(([key, value]) => row[key] === value);
 const createMany = (rows: () => any[]) => async ({ data }: any) => {
   for (const item of data) {
@@ -87,7 +87,7 @@ async function backup() {
   await mkdir(pgdump, { recursive: true });
   await writeFile(path.join(files, 'pic.png'), 'from backup');
   db = {
-    accounts: [{ id: 1, name: 'dana', password: 'hash', role: 'superadmin' }],
+    accounts: [{ id: 1, name: 'dana', password: 'hash', role: 'superadmin', apiToken: 'live-token' }],
     notes: [
       note(11, 'פעיל ![תמונה](/api/file/pic.png)', { type: 1, isTop: true, isReviewed: true, sortOrder: 4, metadata: { a: 1 } }),
       note(12, 'ארכיון', { isArchived: true }),
@@ -127,6 +127,12 @@ beforeEach(() => {
   upserts.length = 0;
   failTransaction = () => false;
   failCleanup = false;
+});
+
+test('a backup holds what a restore needs of an account, without its API token', async () => {
+  const entry = (await backup()).getEntries().find((item) => item.entryName.endsWith('bak.json'))!;
+  const saved = JSON.parse(entry.getData().toString('utf8'));
+  expect(saved.notes[0].account).toEqual({ name: 'dana', password: 'hash', role: 'superadmin' });
 });
 
 test('a restored note keeps its flags, timestamps, share protection and references', async () => {
