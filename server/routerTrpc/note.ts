@@ -1275,7 +1275,7 @@ export const noteRouter = router({
             isShare: true,
             shareEncryptedUrl: shareId,
             sharePassword: password,
-            shareExpiryDate: expireAt,
+            shareExpiryDate: expireAt ?? null,
           },
         });
       }
