@@ -38,7 +38,7 @@ const service = {
 mock.module("../../aiServer", () => ({ AiService: service }));
 mock.module("../../aiServer/aiModelFactory", () => ({ AiModelFactory: {} }));
 mock.module("../../jobs/rebuildEmbeddingJob", () => ({
-  RebuildEmbeddingJob: {},
+  RebuildEmbeddingJob: { GetProgress: async () => null },
 }));
 mock.module("../../lib/helper", () => ({ getAllPathTags: () => [] }));
 mock.module("../../lib/proxy", () => ({ fetchWithProxy: () => {} }));
@@ -113,4 +113,16 @@ test("the streaming rebuild is limited to administrators", async () => {
   }))
     results.push(item);
   expect(results.length).toBe(1);
+});
+
+test("the rebuild job and its progress are limited to administrators", async () => {
+  for (const role of ["user", undefined]) {
+    const member = caller(2, role);
+    for (const call of [
+      () => member.rebuildEmbeddingStart({}), () => member.rebuildEmbeddingResume(),
+      () => member.rebuildEmbeddingRetryFailed(), () => member.rebuildEmbeddingStop(),
+      () => member.rebuildEmbeddingProgress(),
+    ]) await expect(call()).rejects.toMatchObject(forbidden);
+  }
+  expect(await caller(1, "superadmin").rebuildEmbeddingProgress()).toBeDefined();
 });

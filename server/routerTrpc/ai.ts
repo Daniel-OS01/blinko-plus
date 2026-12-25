@@ -231,7 +231,7 @@ export const aiRouter = router({
       return await AiService.AIComment(input)
     }),
 
-  rebuildEmbeddingStart: authProcedure
+  rebuildEmbeddingStart: authProcedure.use(superAdminAuthMiddleware)
     .input(z.object({
       force: z.boolean().optional(),
       incremental: z.boolean().optional(),
@@ -241,25 +241,25 @@ export const aiRouter = router({
       return { success: true };
     }),
 
-  rebuildEmbeddingResume: authProcedure
+  rebuildEmbeddingResume: authProcedure.use(superAdminAuthMiddleware)
     .mutation(async () => {
       await RebuildEmbeddingJob.ResumeRebuild();
       return { success: true };
     }),
 
-  rebuildEmbeddingRetryFailed: authProcedure
+  rebuildEmbeddingRetryFailed: authProcedure.use(superAdminAuthMiddleware)
     .mutation(async () => {
       await RebuildEmbeddingJob.RetryFailedNotes();
       return { success: true };
     }),
 
-  rebuildEmbeddingStop: authProcedure
+  rebuildEmbeddingStop: authProcedure.use(superAdminAuthMiddleware)
     .mutation(async () => {
       await RebuildEmbeddingJob.StopRebuild();
       return { success: true };
     }),
 
-  rebuildEmbeddingProgress: authProcedure
+  rebuildEmbeddingProgress: authProcedure.use(superAdminAuthMiddleware)
     .query(async () => {
       const progress = await RebuildEmbeddingJob.GetProgress();
       return progress || {
