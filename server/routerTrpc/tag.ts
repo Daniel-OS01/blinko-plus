@@ -3,7 +3,13 @@ import { z } from 'zod';
 import { prisma } from '@server/prisma';
 import { userCaller } from './_app';
 import { tagSchema } from '@shared/lib/prismaZodType';
-import { createTagPathRenamer } from '../lib/tagRename';
+import { appendTag, createTagPathRemover, createTagPathRenamer } from '../lib/tagRename';
+
+const getTagPath = async (tag: { name: string; parent: number }, accountId: number): Promise<string> => {
+  if (tag.parent === 0) return tag.name;
+  const parentTag = await prisma.tag.findFirst({ where: { id: tag.parent, accountId } });
+  return parentTag ? `${await getTagPath(parentTag, accountId)}/${tag.name}` : tag.name;
+};
 
 export const tagRouter = router({
   list: authProcedure
@@ -35,29 +41,7 @@ export const tagRouter = router({
         throw new Error('Tag not found')
       }
 
-      if (tag.parent === 0) {
-        return '#' + tag.name;
-      }
-
-      const getParentTags = async (currentTag: typeof tag): Promise<string[]> => {
-        if (!currentTag || currentTag.parent === 0) {
-          return [currentTag.name];
-        }
-        
-        const parentTag = await prisma.tag.findFirst({
-          where: { id: currentTag.parent, accountId: Number(ctx.id) }
-        });
-        
-        if (!parentTag) {
-          return [currentTag.name];
-        }
-
-        const parentNames = await getParentTags(parentTag);
-        return [...parentNames, currentTag.name];
-      };
-
-      const tagNames = await getParentTags(tag);
-      return '#' + tagNames.join('/');
+      return '#' + await getTagPath(tag, Number(ctx.id));
     }),
   updateTagMany: authProcedure
     .meta({
@@ -75,7 +59,7 @@ export const tagRouter = router({
       const { ids, tag } = input
       const notes = await prisma.notes.findMany({ where: { id: { in: ids }, accountId: Number(ctx.id) } })
       for (const note of notes) {
-        const newContent = `${note.content} #${tag}`
+        const newContent = appendTag(note.content, tag)
         await userCaller(ctx).notes.upsert({ content: newContent, id: note.id, type: note.type })
       }
       return true
@@ -150,50 +134,35 @@ export const tagRouter = router({
 
       const allNotesId = tag.tagsToNote.map(i => i.noteId)
 
+      const accountId = Number(ctx.id)
+      const removeTagPath = createTagPathRemover(await getTagPath(tag, accountId))
+
+      // The tag and its descendants. Ancestors stay in the text, so they stay linked.
+      const tagIds = [tag.id]
+      for (const parent of tagIds) {
+        const children = await prisma.tag.findMany({ where: { parent, accountId } })
+        tagIds.push(...children.map(child => child.id))
+      }
+
       for (const noteId of allNotesId) {
-        const note = await prisma.notes.findFirst({ where: { id: noteId } })
+        const note = await prisma.notes.findFirst({ where: { id: noteId, accountId } })
         if (!note) continue
 
-        const getAllTagIdsInChain = async (tagId: number): Promise<number[]> => {
-          const result: number[] = [tagId];
-          
-          let currentTag = await prisma.tag.findFirst({ where: { id: tagId } });
-          while (currentTag && currentTag.parent !== 0) {
-            result.push(currentTag.parent);
-            currentTag = await prisma.tag.findFirst({ where: { id: currentTag.parent } });
-          }
-          
-          const childTags = await prisma.tag.findMany({ where: { parent: tagId } });
-          for (const childTag of childTags) {
-            const childChain = await getAllTagIdsInChain(childTag.id);
-            result.push(...childChain);
-          }
-          
-          return [...new Set(result)];
-        };
-
-        const tagIdsInChain = await getAllTagIdsInChain(tag.id);
-        
         await prisma.notes.update({
           where: { id: note.id },
-          data: { 
-            content: note.content.replace(
-              new RegExp(`#[^\\s]*${tag.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/[^\\s]*)?(?=\\s|$)`, 'g'),
-              ''
-            ).trim()
-          }
+          data: { content: removeTagPath(note.content).trim() }
         })
 
         await prisma.tagsToNote.deleteMany({ 
           where: { 
             noteId: note.id,
             tagId: {
-              in: tagIdsInChain
+              in: tagIds
             }
           } 
         })
 
-        for (const tagId of tagIdsInChain) {
+        for (const tagId of tagIds) {
           const tagExists = await prisma.tag.findFirst({
             where: { id: tagId }
           });

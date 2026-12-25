@@ -1,14 +1,8 @@
 import { helper, TagTreeNode } from '@shared/lib/helper';
+import { extractHashtags } from '@shared/lib/hashtag';
 import { _ } from '@shared/lib/lodash';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma';
-
-const extractHashtags = (input: string): string[] => {
-  const withoutCodeBlocks = input.replace(/```[\s\S]*?```/g, '');
-  const hashtagRegex = /(?<!:\/\/)(?<=\s|^)#[^\s#]+(?=\s|$)/g;
-  const matches = withoutCodeBlocks.match(hashtagRegex);
-  return matches ? matches : [];
-};
 
 /** Holds the note until the transaction ends, so a read followed by a write cannot miss another save. */
 export const lockNote = (tx: Prisma.TransactionClient, noteId: number) =>
@@ -28,7 +22,7 @@ export async function syncNoteTags(noteId: number) {
 }
 
 async function syncTags(tx: Prisma.TransactionClient, noteId: number, ownerId: number | null, content: string) {
-  const tagTree = helper.buildHashTagTreeFromHashString(extractHashtags(content.replace(/\\/g, '') + ' '));
+  const tagTree = helper.buildHashTagTreeFromHashString(extractHashtags(content));
   const oldTagIds = (await tx.tagsToNote.findMany({ where: { noteId } })).map((i) => i.tagId);
   const tagIds: number[] = [];
 
