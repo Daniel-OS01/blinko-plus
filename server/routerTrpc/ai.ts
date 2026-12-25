@@ -13,6 +13,17 @@ import { fetchWithProxy } from '@server/lib/proxy';
 import { visibleProvider, visibleModel } from '../lib/providerVisibility';
 import { inferModelCapabilities } from '@shared/lib/modelTemplates';
 
+const assertOwnNote = async (id: number, ctx: { id?: unknown }) => {
+  const note = await prisma.notes.findFirst({
+    where: { id, accountId: Number(ctx.id) },
+    select: { createdAt: true }
+  })
+  if (!note) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: 'Note not accessible' })
+  }
+  return note
+}
+
 export const aiRouter = router({
   embeddingUpsert: authProcedure
     .input(z.object({
@@ -20,10 +31,10 @@ export const aiRouter = router({
       content: z.string(),
       type: z.enum(['update', 'insert'])
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { id, content, type } = input
-      const createTime = await prisma.notes.findUnique({ where: { id } }).then(i => i?.createdAt)
-      const { ok, error } = await AiService.embeddingUpsert({ id, content, type, createTime: createTime! })
+      const { createdAt } = await assertOwnNote(id, ctx)
+      const { ok, error } = await AiService.embeddingUpsert({ id, content, type, createTime: createdAt })
       if (!ok) {
         throw new TRPCError({
           code: 'INTERNAL_SERVER_ERROR',
@@ -38,8 +49,17 @@ export const aiRouter = router({
       id: z.number(),
       filePath: z.string() //api/file/text.pdf
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { id, filePath } = input
+      await assertOwnNote(id, ctx)
+      const accountId = Number(ctx.id)
+      const file = await prisma.attachments.findFirst({
+        where: { path: filePath, OR: [{ accountId }, { note: { accountId } }] },
+        select: { id: true }
+      })
+      if (!file) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'File not accessible' })
+      }
       try {
         const res = await AiService.embeddingInsertAttachments({ id, filePath })
         return res
@@ -52,8 +72,14 @@ export const aiRouter = router({
     .input(z.object({
       id: z.number()
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const { id } = input
+      // Clients call this right after deleting the note, so a missing note is
+      // leftover cleanup; only an existing note of another account is refused.
+      const note = await prisma.notes.findUnique({ where: { id }, select: { accountId: true } })
+      if (note && note.accountId !== Number(ctx.id)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Note not accessible' })
+      }
       try {
         const res = await AiService.embeddingDelete({ id })
         return res
@@ -111,7 +137,7 @@ export const aiRouter = router({
       // }
     }),
 
-  rebuildingEmbeddings: authProcedure
+  rebuildingEmbeddings: authProcedure.use(superAdminAuthMiddleware)
     .input(z.object({
       force: z.boolean().optional()
     }))
