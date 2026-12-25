@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { Feed } from "feed";
 import jwt from 'jsonwebtoken';
 import { prisma } from "@server/prisma";
+import { publicNoteWhere } from "./publicNotes";
 import { User } from "@server/context";
 import { Request as ExpressRequest } from 'express';
 import { getGlobalConfig } from "@server/routerTrpc/config";
@@ -67,18 +68,7 @@ export async function generateFeed(userId: number, origin: string, rows: number 
   const notes = await prisma.notes.findMany({
     where: {
       ...hasAccountId,
-      isShare: true,
-      sharePassword: "",
-      OR: [
-        {
-          shareExpiryDate: {
-            gt: new Date()
-          }
-        },
-        {
-          shareExpiryDate: null
-        }
-      ]
+      ...publicNoteWhere()
     },
     orderBy: { updatedAt: 'desc' },
     take: rows,

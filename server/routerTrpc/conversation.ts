@@ -108,7 +108,11 @@ export const conversationRouter = router({
           throw new Error('Conversation not found or not shared');
         }
 
-        return conversation;
+        // Message metadata holds the full text of the private notes the answer used.
+        return {
+          ...conversation,
+          messages: conversation.messages.map((message) => ({ ...message, metadata: null })),
+        };
       } catch (error) {
         throw new Error('Invalid share link');
       }
