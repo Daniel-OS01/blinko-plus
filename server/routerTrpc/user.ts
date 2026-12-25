@@ -9,6 +9,7 @@ import { generateTOTP, generateTOTPQRCode, verifyTOTP, generateApiToken } from "
 import { deleteNotes } from './note';
 import { createSeed } from '@prisma/seedData';
 import { getGlobalConfig } from './config';
+import { cache } from '@shared/lib/cache';
 import { comparableHash, LOGIN_FAILED_MESSAGE, LOGIN_LIMIT_MESSAGE, loginLimit } from '../lib/loginLimit';
 
 export const userRouter = router({
@@ -628,6 +629,7 @@ export const userRouter = router({
         await prisma.accounts.delete({
           where: { id }
         })
+        cache.set(`user_by_id_${id}`, null);
 
         return true
       })

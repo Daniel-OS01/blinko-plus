@@ -7,6 +7,7 @@ import { prisma } from "@server/prisma";
 import { User } from "@server/context";
 import { Request as ExpressRequest } from 'express';
 import { getGlobalConfig } from "@server/routerTrpc/config";
+import { cache } from "@shared/lib/cache";
 
 type SendWebhookOptions = {
   activityType?: string;
@@ -195,13 +196,19 @@ export const generateToken = async (user: any, twoFactorVerified = false) => {
 
 export const verifyToken = async (token: string) => {
   const secret = await getNextAuthSecret();
+  let decoded: User;
   try {
-    const decoded = jwt.verify(token, secret) as User;
-    return decoded;
+    decoded = jwt.verify(token, secret) as User;
   } catch (error) {
     console.error('Token verification failed:', error);
     return null;
   }
+  // A valid signature is not enough: the account may have been deleted since.
+  // Shares its cache entry with JwtStrategy, so most requests need no query.
+  const account = await cache.wrap(`user_by_id_${decoded.sub}`, async () => {
+    return await prisma.accounts.findUnique({ where: { id: Number(decoded.sub) } });
+  }, { ttl: 20 * 1000 });
+  return account ? decoded : null;
 };
 
 export const getTokenFromRequest = async (req: ExpressRequest) => {

@@ -15,6 +15,7 @@ for (const suite of [
   "authorization",
   "http-auth",
   "login-throttle",
+  "deleted-account",
   "http-files",
   "public-http",
   "public-runtime",
