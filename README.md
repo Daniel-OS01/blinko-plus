@@ -53,6 +53,8 @@ Blinko is an AI-powered card note-taking project. Designed for individuals who w
 
 ## 📦Start with Docker in seconds
 
+For new installations only. Read the [storage and upgrade safeguards](docs/releases.md#docker-storage-and-upgrades) before replacing an existing container.
+
 ```bash
 curl -s https://raw.githubusercontent.com/Daniel-OS01/blinko-plus/main/install.sh | bash
 ```

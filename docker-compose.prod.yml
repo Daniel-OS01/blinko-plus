@@ -1,9 +1,8 @@
-networks:
-  blinko-network:
-    driver: host
-
+# Existing installations must retain their original mounts. See docs/releases.md before recreating containers.
 services:
   blinko-website:
+    volumes:
+      - blinko_data:/app/.blinko
     image: "${BLINKO_IMAGE:-daniel3252/blinko-plus}:${BLINKO_TAG:-latest}"
     # container_name: blinko-website
     environment:
@@ -11,13 +10,7 @@ services:
       # NEXTAUTH_URL: http://localhost:1111
       # NEXT_PUBLIC_BASE_URL: http://localhost:1111
       NEXTAUTH_SECRET: my_ultra_secure_nextauth_secret
-      DATABASE_URL: postgresql://postgres:mysecretpassword@192.168.31.69:5435/postgres
-    # depends_on:
-    #   postgres:
-    #     condition: service_healthy
-    # Make sure you have enough permissions.
-    # volumes:
-      # - ~/your-name/.blinko:/app/.blinko 
+      DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL for the external PostgreSQL database}"
     restart: always
     logging:
       options:
@@ -30,30 +23,7 @@ services:
       interval: 30s 
       timeout: 10s   
       retries: 5     
-      start_period: 30s 
-    # networks:
-    #   - blinko-network
+      start_period: 30s
 
-  # postgres:
-  #   image: postgres:14
-  #   container_name: blinko-postgres
-  #   restart: always
-  #   ports:
-  #     - 5435:5432
-  #   environment:
-  #     POSTGRES_DB: postgres
-  #     POSTGRES_USER: postgres
-  #     POSTGRES_PASSWORD: mysecretpassword
-  #     TZ: Asia/Shanghai
-  #   # Persisting container data
-  #   # Make sure you have enough permissions.
-  #   # volumes:
-  #     # - ~/your-name/.db:/var/lib/postgresql/data
-  #   healthcheck:
-  #     test:
-  #       ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
-  #     interval: 5s
-  #     timeout: 10s
-  #     retries: 5
-  #   networks:
-  #     - blinko-network
+volumes:
+  blinko_data:

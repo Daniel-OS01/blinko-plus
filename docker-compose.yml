@@ -1,5 +1,4 @@
-# docker-compose.dev.yml
-version: '3'
+# Existing installations must retain their original mounts. See docs/releases.md before recreating containers.
 
 networks:
   blinko-network:
@@ -7,6 +6,8 @@ networks:
 
 services:
   blinko-website:
+    volumes:
+      - blinko_data:/app/.blinko
     container_name: blinko-website
     build:
       context: .
@@ -35,6 +36,8 @@ services:
       - blinko-network
 
   postgres:
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
     image: postgres:14
     container_name: blinko-postgres
     restart: always
@@ -52,3 +55,7 @@ services:
       retries: 5
     networks:
       - blinko-network
+
+volumes:
+  blinko_data:
+  postgres_data:

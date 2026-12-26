@@ -1,4 +1,7 @@
 ### run docker config for docker
+
+Production Compose requires `DATABASE_URL`. Read the [storage and upgrade safeguards](docs/releases.md#docker-storage-and-upgrades) before replacing an existing container.
+
 ```
 docker-compose -f docker-compose.prod.yml up -d
 ```

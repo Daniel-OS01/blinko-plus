@@ -11,6 +11,22 @@ In **Actions → Personal release - ARM64 and Android**, select **Run workflow**
 
 Personal releases use the workflow token and leave Docker Hub, multi-platform tags, desktop builds and live deployments alone. The full release workflows remain available separately.
 
+## Docker storage and upgrades
+
+**Existing installations** — Before any recreation or `docker compose down`, back up PostgreSQL and `/app/.blinko` separately and verify both backups. Record the Compose project name and current mounts. For each container, use this read-only command with its actual name.
+
+```sh
+docker inspect --format '{{range .Mounts}}{{println .Destination .Type .Name .Source}}{{end}}' CONTAINER
+```
+
+Keep the original project name, bind paths and volume names. For a pre-existing Docker volume, including an anonymous one, use its exact name with `external: true` and `name:` in the corresponding top-level volume declaration. If files are inside a container, or the storage identity is uncertain, stop and plan a separate migration before replacing anything. A new volume can hide existing data. These defaults do not migrate data. Avoid `down -v` and volume pruning.
+
+**New installations** — Choose one method and keep using it.
+
+- `docker-compose.yml` uses project-scoped `postgres_data` for PostgreSQL 14 at `/var/lib/postgresql/data` and `blinko_data` for files at `/app/.blinko`.
+- `docker-compose.prod.yml` uses `blinko_data` and requires an external PostgreSQL database. Supply the full connection URI as `DATABASE_URL` in the environment or a private, untracked Compose environment file before running the commands below. Use `config --quiet` to validate without printing credentials.
+- `install.sh` uses `blinko-postgres-data` and `blinko-data`. Run the downloaded script with Bash to choose a local directory for files instead. An existing PostgreSQL container is left alone. Use `update.sh` only for the script installation with its original network and database settings. It reuses the file volume by name or the bind directory by path.
+
 ## Use GitHub Packages in Docker Compose
 
 Production Compose defaults to `daniel3252/blinko-plus:latest` on Docker Hub. To use the [GitHub package](https://github.com/Daniel-OS01?tab=packages&repo_name=blinko-plus), add these lines to the Compose project's `.env` after the image has been published.

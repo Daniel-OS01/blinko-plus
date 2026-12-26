@@ -1,0 +1,36 @@
+name: Docker storage
+on:
+  pull_request:
+    paths:
+      - 'docker-compose*.yml'
+      - 'install.sh'
+      - 'update.sh'
+      - 'test-docker/storage.*'
+      - '.github/workflows/docker-storage.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  persistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash test-docker/storage.test.sh
+      - name: Recreate containers and verify both synthetic records
+        shell: bash
+        run: |
+          compose=(docker compose -p "storage-${GITHUB_RUN_ID}" -f docker-compose.yml -f test-docker/storage.override.yml)
+          sql() { "${compose[@]}" exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -Atc "$1"; }
+          files() { "${compose[@]}" exec -T blinko-website "$@"; }
+          "${compose[@]}" up -d --wait --wait-timeout 60
+          sql "CREATE TABLE notes (body text); INSERT INTO notes VALUES ('fixture');"
+          files sh -c 'echo fixture > /app/.blinko/example.txt'
+          "${compose[@]}" down
+          "${compose[@]}" up -d --wait --wait-timeout 60
+          test "$(sql 'SELECT body FROM notes')" = fixture
+          test "$(files cat /app/.blinko/example.txt)" = fixture
+          "${compose[@]}" down

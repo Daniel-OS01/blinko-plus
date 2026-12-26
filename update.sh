@@ -12,7 +12,19 @@ container_name="blinko-website"
 image_name="${BLINKO_IMAGE:-daniel3252/blinko-plus}:${BLINKO_TAG:-latest}"
 postgres_container="blinko-postgres"
 backup_dir="blinko-backup-$(date +"%Y%m%d_%H%M%S")"
-docker_volume=""
+# Docker reports a daemon-private path in Source for volumes. Reattach by Name.
+mount_format='{{range .Mounts}}{{if eq .Destination "/app/.blinko"}}{{if not .RW}}readonly:{{end}}{{.Type}}:{{if eq .Type "volume"}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}'
+if ! mount_info=$(docker inspect --type container -f "$mount_format" "$container_name"); then
+  echo "Cannot inspect $container_name. Nothing was changed." >&2
+  exit 1
+fi
+
+docker_volume=()
+case "$mount_info" in
+  volume:?*|bind:/*) docker_volume=(-v "${mount_info#*:}:/app/.blinko") ;;
+  "") ;; # Legacy container files are copied back after recreation.
+  *) echo "Unsupported or incomplete .blinko mount. Nothing was changed." >&2; exit 1 ;;
+esac
 
 # Step 1: Backup data from the container
 echo -e "${YELLOW}🔄 Backing up data from the container...${NC}"
@@ -55,15 +67,6 @@ if ! docker pull "$image_name"; then
   exit 1
 fi
 
-# Check if the container has a volume mounted
-volume_path=$(docker inspect -f '{{ range .Mounts }}{{ if eq .Destination "/app/.blinko" }}{{ .Source }}{{ end }}{{ end }}' "$container_name")
-if [ -z "$volume_path" ]; then
-  echo -e "${YELLOW}No existing volume found for container $container_name.${NC}"
-else
-  echo -e "${YELLOW}Using existing volume: $volume_path${NC}"
-  docker_volume="-v $volume_path:/app/.blinko"
-fi
-
 # Step 3: Run the blinko-website container
 echo -e "${YELLOW}2. ⏳ Starting the blinko-website container...${NC}"
 
@@ -83,7 +86,7 @@ fi
 if ! docker create \
   --name blinko-website \
   --network blinko-network \
-  $docker_volume \
+  "${docker_volume[@]}" \
   -p 1111:1111 \
   -e NODE_ENV=production \
   -e NEXTAUTH_SECRET=my_ultra_secure_nextauth_secret \
@@ -95,7 +98,7 @@ if ! docker create \
 fi
 
 # Without a volume the files lived inside the removed container. Put them back.
-if [ -z "$docker_volume" ] && [ -d "$backup_dir/.blinko" ]; then
+if [ "${#docker_volume[@]}" -eq 0 ] && [ -d "$backup_dir/.blinko" ]; then
   if ! docker cp "$backup_dir/.blinko/." "blinko-website:/app/.blinko"; then
     echo -e "${RED}Failed to copy your files into the new container. They are in $backup_dir.${NC}"
     exit 1
