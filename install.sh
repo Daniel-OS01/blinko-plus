@@ -27,6 +27,7 @@ else
     echo -e "${YELLOW}2. 🐳 Starting PostgreSQL container...${NC}"
     docker run -d \
       --name blinko-postgres \
+      -v blinko-postgres-data:/var/lib/postgresql/data \
       --network blinko-network \
       -e POSTGRES_DB=postgres \
       -e POSTGRES_USER=postgres \
@@ -42,12 +43,15 @@ else
     echo -e "${GREEN}✅ PostgreSQL container is running.${NC}"
 fi
 
-# Step 3: Prompt user to optionally mount the .blinko directory
-echo -e "${YELLOW}Do you want to mount a local '.blinko' directory to '/app/.blinko' in the container? (y/n)${NC}"
-read -p "Enter your choice: " mount_choice
+# Step 3: Default to a named volume when the script itself comes from stdin.
+mount_choice=n
+if [[ -n "${BASH_SOURCE[0]}" ]]; then
+    echo -e "${YELLOW}Do you want to mount a local '.blinko' directory to '/app/.blinko' in the container? (y/n)${NC}"
+    read -r -p "Enter your choice [n]: " mount_choice
+fi
 
 if [[ "$mount_choice" == "y" || "$mount_choice" == "Y" ]]; then
-    read -p "Please provide the path to your '.blinko' folder: " blnko_folder
+    read -r -p "Please provide the path to your '.blinko' folder: " blnko_folder
 
     # Check if the directory exists; if not, create it
     if [ ! -d "$blnko_folder" ]; then
@@ -67,13 +71,12 @@ if [[ "$mount_choice" == "y" || "$mount_choice" == "Y" ]]; then
     fi
 
     echo -e "${GREEN}Directory is ready for mounting: $blnko_folder${NC}"
-    volume_mount="-v $blnko_folder:/app/.blinko"
+    volume_source=$(CDPATH= cd -- "$blnko_folder" && pwd -P) || exit 1
 else
-    volume_mount=""
-    echo -e "${YELLOW}Skipping mounting of .blinko directory.${NC}"
+    volume_source=blinko-data
 fi
 
-# Step 4: Run BlinkOS container with or without volume path
+# Step 4: Run BlinkOS container with persistent storage
 echo -e "${YELLOW}3. 🖥️ Starting BlinkOS container...${NC}"
 docker run -d \
   --name blinko-website \
@@ -82,7 +85,7 @@ docker run -d \
   -e NODE_ENV=production \
   -e NEXTAUTH_SECRET=my_ultra_secure_nextauth_secret \
   -e DATABASE_URL=postgresql://postgres:mysecretpassword@blinko-postgres:5432/postgres \
-  $volume_mount \
+  -v "$volume_source:/app/.blinko" \
   --restart always \
   "${BLINKO_IMAGE:-daniel3252/blinko-plus}:${BLINKO_TAG:-latest}"
 
