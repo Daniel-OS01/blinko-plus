@@ -8,9 +8,11 @@ mock.module('@prisma/client', () => ({ Prisma: {} }));
 
 const { syncNoteTags } = await import('../../../lib/noteTags');
 let failNoteId: number | undefined;
+let failAfterText = false;
 const upsert = async ({ id, content }: any) => {
-  if (id === failNoteId) throw new Error('save failed');
+  if (id === failNoteId && !failAfterText) throw new Error('save failed');
   await db.notes.update({ where: { id }, data: { content } });
+  if (id === failNoteId) throw new Error('save failed');
   await syncNoteTags(id);
 };
 mock.module('../../../routerTrpc/_app', () => ({ userCaller: () => ({ notes: { upsert } }) }));
@@ -34,6 +36,7 @@ const looks = () => Object.fromEntries(rows.tag.map((row) => [row.name, [row.ico
 beforeEach(() => {
   for (const name of Object.keys(rows)) rows[name].length = 0;
   failNoteId = undefined;
+  failAfterText = false;
 });
 
 describe('icon of a renamed tag', () => {
@@ -61,7 +64,8 @@ describe('icon of a renamed tag', () => {
     expect(looks()).toEqual({ task: ['🏢', 7] });
   });
 
-  test('a rename that fails part way keeps the icon and can be repeated', async () => {
+  test.each([false, true])('a rename that fails part way can be repeated (text already saved: %p)', async (afterText) => {
+    failAfterText = afterText;
     tag(1, 'work', 0, '💼');
     note(10, 'a #work', [1]); note(11, 'b #work', [1]);
     failNoteId = 11;
@@ -70,5 +74,6 @@ describe('icon of a renamed tag', () => {
     failNoteId = undefined;
     await rename(1, 'work', 'job');
     expect(looks()).toEqual({ job: ['💼', 0] });
+    expect(rows.tagsToNote.map((row) => row.noteId).sort()).toEqual([10, 11]);
   });
 });

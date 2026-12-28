@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@server/prisma';
 import { userCaller } from './_app';
 import { tagSchema } from '@shared/lib/prismaZodType';
+import { syncNoteTags } from '../lib/noteTags';
 import { appendTag, createTagPathRemover, createTagPathRenamer } from '../lib/tagRename';
 
 const getTagPath = async (tag: { name: string; parent: number }, accountId: number): Promise<string> => {
@@ -124,11 +125,7 @@ export const tagRouter = router({
       const hasTagNote = await prisma.notes.findMany({ where: { id: { in: noteIds }, accountId: Number(ctx.id) } })
 
       const renameTagPath = createTagPathRenamer(oldName, newName);
-      const changedNotes = hasTagNote
-        .map(note => ({ ...note, updatedContent: renameTagPath(note.content) }))
-        .filter(note => note.updatedContent !== note.content);
-
-      if (changedNotes.length) {
+      if (oldName !== newName && hasTagNote.length) {
         // Saving the notes creates new rows for the new path, so icon and position are carried over.
         const accountId = Number(ctx.id);
         const newPath = newName.split('/').filter(Boolean);
@@ -138,8 +135,14 @@ export const tagRouter = router({
           looks.push({ ...look, path, existed: !!await findTagByPath(path, accountId) });
         }
         try {
-          for (const note of changedNotes) {
-            await userCaller(ctx).notes.upsert({ content: note.updatedContent, id: note.id, type: note.type })
+          for (const note of hasTagNote) {
+            const updatedContent = renameTagPath(note.content);
+            if (updatedContent !== note.content) {
+              await userCaller(ctx).notes.upsert({ content: updatedContent, id: note.id, type: note.type })
+            } else {
+              // An earlier rename may have saved the text and failed before moving the links.
+              await syncNoteTags(note.id);
+            }
           }
         } finally {
           // Also after a failed save: the notes already saved may have removed the old rows.
@@ -148,7 +151,7 @@ export const tagRouter = router({
             if (!tag) continue;
             // A tag that was already there keeps its own icon and position.
             const data = { ...(!tag.icon && icon && { icon }), ...(!existed && { sortOrder }) };
-            if (Object.keys(data).length) await prisma.tag.update({ where: { id: tag.id, accountId }, data });
+            if (Object.keys(data).length) await prisma.tag.updateMany({ where: { id: tag.id, accountId }, data });
           }
         }
       }

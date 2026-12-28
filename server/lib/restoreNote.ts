@@ -52,24 +52,46 @@ const unsafeInLink = /[\s()<>#?%\\"']/g;
 const encodeLink = (url: string) =>
   encodeURI(url).replace(/[()#?']/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 
+const linkStart = /\/api\/(?:s3)?file\//g;
+// One character as written, or a run of percent-encoded ones.
+const linkUnit = /(?:%[0-9a-f]{2})+|[^]/iuy;
+// A link followed by more of a file name leads to a different file. A dot
+// counts only when more follows, as it may just end a sentence.
+const nameContinues = /[\p{L}\p{M}\p{N}_%~+/-]|\.[\p{L}\p{N}_]/uy;
+
 // Point file links at the new path of a file that was renamed or moved.
 // Only the renamed paths themselves are searched for, so any character a file
-// name may hold is handled. One pass: a replacement is never replaced again.
+// name may hold is handled, as is or percent-encoded. The longest path wins.
 export const remapFileLinks = (content: string, renamed: Map<string, string>) => {
-  const links = new Map<string, string>();
-  for (const [from, to] of renamed) {
-    links.set(encodeLink(from), encodeLink(to));
-    // A new character that would break the link as written gets encoded.
-    const breaks = to.match(unsafeInLink)?.some((char) => !from.includes(char));
-    links.set(encodeURI(from), breaks ? encodeLink(to) : encodeURI(to));
-    links.set(from, breaks ? encodeLink(to) : to);
+  if (!renamed.size) return content;
+  const longest = [...renamed.keys()].reduce((length, path) => Math.max(length, path.length), 0);
+  let output = '';
+  let copied = 0;
+  for (const { index } of content.matchAll(linkStart)) {
+    if (index < copied) continue;
+    let found: { from: string; end: number } | undefined;
+    let decoded = '';
+    linkUnit.lastIndex = index;
+    for (let unit; decoded.length < longest && (unit = linkUnit.exec(content)); ) {
+      const bytes = unit[0].length > 2 && unit[0].replace(/%/g, '');
+      decoded += bytes ? Buffer.from(bytes, 'hex').toString() : unit[0];
+      const end = linkUnit.lastIndex;
+      // A % may also be part of the name itself.
+      const from = [content.slice(index, end), decoded].find((path) => renamed.has(path));
+      nameContinues.lastIndex = end;
+      if (from && !nameContinues.test(content)) found = { from, end };
+    }
+    if (!found) continue;
+    const link = content.slice(index, found.end);
+    output += content.slice(copied, index) + renamedLink(link, found.from, renamed.get(found.from)!);
+    copied = found.end;
   }
-  if (!links.size) return content;
-  const keys = [...links.keys()]
-    .sort((a, b) => b.length - a.length)
-    .map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  // A match followed by more of a file name is a link to a different file. A
-  // dot counts only when more follows, as it may just end a sentence.
-  const pattern = new RegExp(`(?:${keys.join('|')})(?![\\p{L}\\p{M}\\p{N}_%~+/-]|\\.[\\p{L}\\p{N}_])`, 'gu');
-  return content.replace(pattern, (link) => links.get(link)!);
+  return output + content.slice(copied);
 };
+
+function renamedLink(link: string, from: string, to: string) {
+  // A new character that would break the link as written gets encoded.
+  if (to.match(unsafeInLink)?.some((char) => !from.includes(char))) return encodeLink(to);
+  if (link === from) return to;
+  return /[()]/.test(link) ? encodeLink(to).replace(/%28/g, '(').replace(/%29/g, ')') : encodeLink(to);
+}

@@ -126,11 +126,12 @@ async function relocate(
       moved.push([from, to]);
     }
     return await prisma.$transaction(async (tx) => {
+      // Notes are locked before attachments, in the same order as when a note is saved.
+      await updateFileLinks(tx, accountId, moves);
       const updated: attachments[] = [];
       for (const { attachment, data } of relocations) {
         updated.push(await tx.attachments.update({ where: { id: attachment.id }, data }));
       }
-      await updateFileLinks(tx, accountId, moves);
       return updated;
     }, { maxWait: 10_000, timeout: 60_000 });
   } catch (error) {

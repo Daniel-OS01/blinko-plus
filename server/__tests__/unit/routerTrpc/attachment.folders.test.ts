@@ -236,6 +236,13 @@ describe('links in notes', () => {
     expect(texts()).toEqual(['![a](/api/file/job/a%20%281%29.png) ![a](/api/file/job/a%20%281%29.png)']);
   });
 
+  test('every valid way to encode a link is recognised', async () => {
+    add(1, 'ע', 'my a&b.png');
+    write(1, '/api/file/ע/my%20a&b.png /api/file/%d7%a2/my%20a%26b.png /api/file/%D7%A2/my%20a%26b.png');
+    await renameFolder('ע', 'job');
+    expect(texts()).toEqual([Array(3).fill('/api/file/job/my%20a&b.png').join(' ')]);
+  });
+
   test('a file rename and a move update the links too', async () => {
     add(1, 'work');
     write(1, '![a](/api/file/work/f1.png)');
