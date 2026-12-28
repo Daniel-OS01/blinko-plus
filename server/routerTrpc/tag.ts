@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@server/prisma';
 import { userCaller } from './_app';
 import { tagSchema } from '@shared/lib/prismaZodType';
+import { syncNoteTags } from '../lib/noteTags';
 import { appendTag, createTagPathRemover, createTagPathRenamer } from '../lib/tagRename';
 
 const getTagPath = async (tag: { name: string; parent: number }, accountId: number): Promise<string> => {
@@ -27,6 +28,28 @@ const moveUnusedTag = async (id: number, path: string, accountId: number) => {
   }
   const existing = await prisma.tag.findFirst({ where: { name, parent, accountId } });
   if (!existing) await prisma.tag.update({ where: { id, accountId }, data: { name, parent } });
+};
+
+type TagLook = { path: string[]; icon: string; sortOrder: number };
+
+const findTagByPath = async (names: string[], accountId: number) => {
+  let tag: { id: number; icon: string } | null = null;
+  for (const name of names) {
+    tag = await prisma.tag.findFirst({ where: { name, parent: tag?.id ?? 0, accountId } });
+    if (!tag) return null;
+  }
+  return tag;
+};
+
+/** Icon and position of a tag and its descendants, by path below that tag. */
+const readTagLooks = async (id: number, accountId: number, path: string[] = []): Promise<TagLook[]> => {
+  const tag = await prisma.tag.findFirst({ where: { id, accountId } });
+  if (!tag) return [];
+  const looks = [{ path, icon: tag.icon, sortOrder: tag.sortOrder }];
+  for (const child of await prisma.tag.findMany({ where: { parent: id, accountId } })) {
+    looks.push(...await readTagLooks(child.id, accountId, [...path, child.name]));
+  }
+  return looks;
 };
 
 export const tagRouter = router({
@@ -102,10 +125,34 @@ export const tagRouter = router({
       const hasTagNote = await prisma.notes.findMany({ where: { id: { in: noteIds }, accountId: Number(ctx.id) } })
 
       const renameTagPath = createTagPathRenamer(oldName, newName);
-      for (const note of hasTagNote) {
-        const updatedContent = renameTagPath(note.content);
-        if (updatedContent !== note.content) {
-          await userCaller(ctx).notes.upsert({ content: updatedContent, id: note.id, type: note.type })
+      if (oldName !== newName && hasTagNote.length) {
+        // Saving the notes creates new rows for the new path, so icon and position are carried over.
+        const accountId = Number(ctx.id);
+        const newPath = newName.split('/').filter(Boolean);
+        const looks: (TagLook & { existed: boolean })[] = [];
+        for (const look of await readTagLooks(id, accountId)) {
+          const path = [...newPath, ...look.path];
+          looks.push({ ...look, path, existed: !!await findTagByPath(path, accountId) });
+        }
+        try {
+          for (const note of hasTagNote) {
+            const updatedContent = renameTagPath(note.content);
+            if (updatedContent !== note.content) {
+              await userCaller(ctx).notes.upsert({ content: updatedContent, id: note.id, type: note.type })
+            } else {
+              // An earlier rename may have saved the text and failed before moving the links.
+              await syncNoteTags(note.id);
+            }
+          }
+        } finally {
+          // Also after a failed save: the notes already saved may have removed the old rows.
+          for (const { path, icon, sortOrder, existed } of looks) {
+            const tag = await findTagByPath(path, accountId);
+            if (!tag) continue;
+            // A tag that was already there keeps its own icon and position.
+            const data = { ...(!tag.icon && icon && { icon }), ...(!existed && { sortOrder }) };
+            if (Object.keys(data).length) await prisma.tag.updateMany({ where: { id: tag.id, accountId }, data });
+          }
         }
       }
 

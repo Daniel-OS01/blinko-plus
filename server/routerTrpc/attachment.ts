@@ -1,9 +1,12 @@
 import { router, authProcedure } from '../middleware';
 import { z } from 'zod';
 import { prisma } from '../prisma';
-import { Prisma } from '@prisma/client';
+import { Prisma, type attachments } from '@prisma/client';
 import path from 'path';
 import { FileService } from '../lib/files';
+import { recordNoteHistory } from '../lib/noteHistory';
+import { lockNote } from '../lib/noteTags';
+import { remapFileLinks } from '../lib/restoreNote';
 import { isFolderPlaceholder, isInFolder, renameFileInUrl, renameFolderInUrl, renameFolderPrefix } from '../lib/attachmentFolder';
 
 export interface AttachmentResult {
@@ -61,6 +64,28 @@ async function findFolderAttachments(accountId: number, folder: string) {
   return candidates.filter(item => isInFolder(item.perfixPath, folder));
 }
 
+/** Point the links in the account's notes at the new paths, keeping the replaced text in the note history. */
+async function updateFileLinks(tx: Prisma.TransactionClient, accountId: number, moves: Map<string, string>) {
+  if (!moves.size) return;
+  const notes = await tx.notes.findMany({
+    where: { accountId, OR: [{ content: { contains: '/api/file/' } }, { content: { contains: '/api/s3file/' } }] },
+    select: { id: true, content: true },
+    orderBy: { id: 'asc' }
+  });
+  for (const { id, content } of notes) {
+    if (remapFileLinks(content, moves) === content) continue;
+    // Read again under the lock, so a save that just finished is not overwritten.
+    await lockNote(tx, id);
+    const note = await tx.notes.findUnique({ where: { id } });
+    if (!note) continue;
+    const updated = remapFileLinks(note.content, moves);
+    if (updated === note.content) continue;
+    await recordNoteHistory(tx, note, accountId);
+    // The user did not edit the note, so it keeps its place in lists sorted by update time.
+    await tx.notes.update({ where: { id }, data: { content: updated, updatedAt: note.updatedAt } });
+  }
+}
+
 let lastRelocation: Promise<unknown> = Promise.resolve();
 
 /** One relocation at a time, so none acts on a target check another one has outdated. */
@@ -71,10 +96,11 @@ function relocateAttachments(...args: Parameters<typeof relocate>) {
 }
 
 /**
- * Move the files, then update all rows in one transaction. If anything fails,
- * the files already moved go back, so storage and database keep agreeing.
+ * Move the files, then update all rows and the links to them in one transaction.
+ * If anything fails, the files already moved go back, so storage and database keep agreeing.
  */
 async function relocate(
+  accountId: number,
   relocations: Relocation[],
   moveFile: (from: string, to: string) => Promise<void> = (from, to) => FileService.moveFile(from, to)
 ) {
@@ -99,9 +125,15 @@ async function relocate(
       await moveFile(from, to);
       moved.push([from, to]);
     }
-    return await prisma.$transaction(
-      relocations.map(({ attachment, data }) => prisma.attachments.update({ where: { id: attachment.id }, data }))
-    );
+    return await prisma.$transaction(async (tx) => {
+      // Notes are locked before attachments, in the same order as when a note is saved.
+      await updateFileLinks(tx, accountId, moves);
+      const updated: attachments[] = [];
+      for (const { attachment, data } of relocations) {
+        updated.push(await tx.attachments.update({ where: { id: attachment.id }, data }));
+      }
+      return updated;
+    }, { maxWait: 10_000, timeout: 60_000 });
   } catch (error) {
     for (const [from, to] of moved.reverse()) {
       try {
@@ -355,7 +387,7 @@ export const attachmentsRouter = router({
         const attachments = await findFolderAttachments(Number(ctx.id), oldFolderPath);
 
         try {
-          await relocateAttachments(attachments.map(attachment => {
+          await relocateAttachments(Number(ctx.id), attachments.map(attachment => {
             const perfixPath = renameFolderPrefix(attachment.perfixPath!, oldFolderPath, newName);
             return {
               attachment,
@@ -392,6 +424,7 @@ export const attachmentsRouter = router({
 
       try {
         const [renamed] = await relocateAttachments(
+          Number(ctx.id),
           [{ attachment, data: { name: newName, path: renameFileInUrl(attachment.path, newName) } }],
           (from, to) => FileService.renameFile(from, path.posix.basename(to))
         );
@@ -423,7 +456,7 @@ export const attachmentsRouter = router({
       }
 
       try {
-        await relocateAttachments(attachments.map(attachment => {
+        await relocateAttachments(Number(ctx.id), attachments.map(attachment => {
           const baseUrl = attachment.path.startsWith('/api/s3file/') ? '/api/s3file/' : '/api/file/';
           return {
             attachment,

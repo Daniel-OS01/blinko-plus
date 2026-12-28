@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
  * resolvers against an in-memory table (`rows`) and storage (`disk`).
  */
 let rows: any[];
+let notes: any[];
+let history: any[];
 let disk: Set<string>;
 let failMoveFrom: string | undefined;
 let failUpdateId: number | undefined;
@@ -54,18 +56,32 @@ const attachments = {
   delete: async ({ where }: any) => { rows = rows.filter(row => row.id !== where.id); },
   deleteMany: async ({ where }: any) => { rows = rows.filter(row => !matches(row, where)); },
 };
+const tx = {
+  attachments,
+  notes: {
+    findMany: async ({ where }: any) => notes.filter(note =>
+      note.accountId === where.accountId && where.OR.some((item: any) => note.content.includes(item.content.contains))),
+    findUnique: async ({ where }: any) => ({ ...notes.find(note => note.id === where.id) }),
+    update: async ({ where, data }: any) => Object.assign(notes.find(note => note.id === where.id), { updatedAt: 'now' }, data),
+  },
+  noteHistory: {
+    findFirst: async () => null,
+    create: async ({ data }: any) => { history.push(data); },
+  },
+  $queryRaw: async () => [], // row locks
+};
 mock.module('../../../prisma', () => ({
   prisma: {
     attachments,
     $transaction: async (work: any) => {
-      const before = structuredClone(rows);
+      const before = structuredClone({ rows, notes, history });
       try {
-        if (typeof work === 'function') return await work({ attachments });
+        if (typeof work === 'function') return await work(tx);
         const results: any[] = [];
         for (const item of work) results.push(await item);
         return results;
       } catch (error) {
-        rows = before;
+        ({ rows, notes, history } = before);
         throw error;
       }
     },
@@ -100,6 +116,8 @@ const expectAgreement = () =>
 
 beforeEach(() => {
   rows = [];
+  notes = [];
+  history = [];
   disk = new Set();
   failMoveFrom = failUpdateId = undefined;
 });
@@ -177,6 +195,70 @@ describe('folder rename', () => {
   test.each(['', 'a,', '..', 'a/b'])('rejects the folder name "%s"', async (newName) => {
     addPlaceholder(1, 'work');
     await expect(run('rename', { isFolder: true, oldFolderPath: 'work', newName })).rejects.toThrow('Invalid folder name');
+  });
+});
+
+describe('links in notes', () => {
+  const write = (id: number, content: string, accountId = 1) =>
+    notes.push({ id, content, accountId, type: 0, updatedAt: 'before' });
+  const texts = () => notes.map(note => note.content);
+  const renameFolder = (oldFolderPath: string, newName: string) => run('rename', { isFolder: true, oldFolderPath, newName });
+
+  test('a folder rename updates every link to its files and nothing else', async () => {
+    add(1, 'work'); add(2, 'work,sub', 'b.png', { s3: true }); add(3, 'workshop');
+    write(1, '![a](/api/file/work/f1.png?thumbnail=true) [b](/api/s3file/work/sub/b.png) ![c](/api/file/workshop/f3.png) work');
+    write(2, 'another note: /api/file/work/f1.png.');
+    write(3, 'other account /api/file/work/f1.png', 2);
+    await renameFolder('work', 'עבודה');
+    expect(texts()).toEqual([
+      '![a](/api/file/עבודה/f1.png?thumbnail=true) [b](/api/s3file/עבודה/sub/b.png) ![c](/api/file/workshop/f3.png) work',
+      'another note: /api/file/עבודה/f1.png.',
+      'other account /api/file/work/f1.png',
+    ]);
+  });
+
+  test('the replaced text goes to the history and the note keeps its update time', async () => {
+    add(1, 'work');
+    write(1, '/api/file/work/f1.png'); write(2, '/api/file/other.png');
+    await renameFolder('work', 'job');
+    expect(history).toEqual([expect.objectContaining({ noteId: 1, content: '/api/file/work/f1.png', version: 1 })]);
+    expect(notes.map(note => note.updatedAt)).toEqual(['before', 'before']);
+  });
+
+  test('a name with spaces gives a working Markdown link, also after a second rename', async () => {
+    add(1, 'work', 'a (1).png');
+    write(1, '![a](/api/file/work/a%20(1).png) ![a](/api/file/work/a%20%281%29.png)');
+    await renameFolder('work', 'my #1 work');
+    const link = '/api/file/my%20%231%20work/a%20%281%29.png';
+    expect(decodeURIComponent(link)).toBe(rows[0].path);
+    expect(texts()).toEqual([`![a](${link}) ![a](${link})`]);
+    await renameFolder('my #1 work', 'job');
+    expect(texts()).toEqual(['![a](/api/file/job/a%20%281%29.png) ![a](/api/file/job/a%20%281%29.png)']);
+  });
+
+  test('every valid way to encode a link is recognised', async () => {
+    add(1, 'ע', 'my a&b.png');
+    write(1, '/api/file/ע/my%20a&b.png /api/file/%d7%a2/my%20a%26b.png /api/file/%D7%A2/my%20a%26b.png');
+    await renameFolder('ע', 'job');
+    expect(texts()).toEqual([Array(3).fill('/api/file/job/my%20a&b.png').join(' ')]);
+  });
+
+  test('a file rename and a move update the links too', async () => {
+    add(1, 'work');
+    write(1, '![a](/api/file/work/f1.png)');
+    await run('rename', { id: 1, newName: 'x.png' });
+    expect(texts()).toEqual(['![a](/api/file/work/x.png)']);
+    await run('move', { sourceIds: [1], targetFolder: '' });
+    expect(texts()).toEqual(['![a](/api/file/x.png)']);
+  });
+
+  test('a failed rename leaves the links as they were', async () => {
+    add(1, 'work'); add(2, 'work');
+    write(1, '/api/file/work/f1.png');
+    failUpdateId = 2;
+    await expect(renameFolder('work', 'job')).rejects.toThrow('database error');
+    expect(texts()).toEqual(['/api/file/work/f1.png']);
+    expect(history).toEqual([]);
   });
 });
 

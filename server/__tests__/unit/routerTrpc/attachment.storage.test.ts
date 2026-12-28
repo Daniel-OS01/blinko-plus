@@ -31,7 +31,7 @@ const attachments = {
 mock.module('../../../prisma', () => ({
   prisma: {
     attachments,
-    $transaction: (work: any) => typeof work === 'function' ? work({ attachments }) : Promise.all(work),
+    $transaction: (work: any) => typeof work === 'function' ? work({ attachments, notes: { findMany: async () => [] } }) : Promise.all(work),
   },
 }));
 mock.module('@prisma/client', () => ({ Prisma: {} }));
