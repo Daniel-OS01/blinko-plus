@@ -17,6 +17,7 @@ const matches = (tag: Tag, { tagsToNote, ...where }: any) =>
 const prisma = {
   tag: {
     findFirst: mock(async ({ where }: any) => tags.find((i) => matches(i, where)) ?? null),
+    findMany: mock(async ({ where }: any) => tags.filter((i) => matches(i, where))),
     create: mock(async ({ data }: any) => {
       const tag = { id: Math.max(...tags.map((i) => i.id)) + 1, ...data };
       tags.push(tag);

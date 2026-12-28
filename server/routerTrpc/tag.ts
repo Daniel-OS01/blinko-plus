@@ -29,6 +29,28 @@ const moveUnusedTag = async (id: number, path: string, accountId: number) => {
   if (!existing) await prisma.tag.update({ where: { id, accountId }, data: { name, parent } });
 };
 
+type TagLook = { path: string[]; icon: string; sortOrder: number };
+
+const findTagByPath = async (names: string[], accountId: number) => {
+  let tag: { id: number; icon: string } | null = null;
+  for (const name of names) {
+    tag = await prisma.tag.findFirst({ where: { name, parent: tag?.id ?? 0, accountId } });
+    if (!tag) return null;
+  }
+  return tag;
+};
+
+/** Icon and position of a tag and its descendants, by path below that tag. */
+const readTagLooks = async (id: number, accountId: number, path: string[] = []): Promise<TagLook[]> => {
+  const tag = await prisma.tag.findFirst({ where: { id, accountId } });
+  if (!tag) return [];
+  const looks = [{ path, icon: tag.icon, sortOrder: tag.sortOrder }];
+  for (const child of await prisma.tag.findMany({ where: { parent: id, accountId } })) {
+    looks.push(...await readTagLooks(child.id, accountId, [...path, child.name]));
+  }
+  return looks;
+};
+
 export const tagRouter = router({
   list: authProcedure
     .meta({ openapi: { method: 'GET', path: '/v1/tags/list', summary: 'Get user tags', protect: true, tags: ['Tag'] } })
@@ -102,10 +124,32 @@ export const tagRouter = router({
       const hasTagNote = await prisma.notes.findMany({ where: { id: { in: noteIds }, accountId: Number(ctx.id) } })
 
       const renameTagPath = createTagPathRenamer(oldName, newName);
-      for (const note of hasTagNote) {
-        const updatedContent = renameTagPath(note.content);
-        if (updatedContent !== note.content) {
-          await userCaller(ctx).notes.upsert({ content: updatedContent, id: note.id, type: note.type })
+      const changedNotes = hasTagNote
+        .map(note => ({ ...note, updatedContent: renameTagPath(note.content) }))
+        .filter(note => note.updatedContent !== note.content);
+
+      if (changedNotes.length) {
+        // Saving the notes creates new rows for the new path, so icon and position are carried over.
+        const accountId = Number(ctx.id);
+        const newPath = newName.split('/').filter(Boolean);
+        const looks: (TagLook & { existed: boolean })[] = [];
+        for (const look of await readTagLooks(id, accountId)) {
+          const path = [...newPath, ...look.path];
+          looks.push({ ...look, path, existed: !!await findTagByPath(path, accountId) });
+        }
+        try {
+          for (const note of changedNotes) {
+            await userCaller(ctx).notes.upsert({ content: note.updatedContent, id: note.id, type: note.type })
+          }
+        } finally {
+          // Also after a failed save: the notes already saved may have removed the old rows.
+          for (const { path, icon, sortOrder, existed } of looks) {
+            const tag = await findTagByPath(path, accountId);
+            if (!tag) continue;
+            // A tag that was already there keeps its own icon and position.
+            const data = { ...(!tag.icon && icon && { icon }), ...(!existed && { sortOrder }) };
+            if (Object.keys(data).length) await prisma.tag.update({ where: { id: tag.id, accountId }, data });
+          }
         }
       }
 
